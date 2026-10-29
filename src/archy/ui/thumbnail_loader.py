@@ -360,7 +360,31 @@ class ThumbnailLoader(QObject):
         self._pool.start(task, _PRIO_PRELOAD if preload else _PRIO_VISIBLE)
 
     def _background_enabled(self) -> bool:
-        return self._active and self._backend is not None and self._backend.fast_seek
+        """Thumbnails are made ahead of the visible tiles: for everything on a
+        seek-friendly backend (zip); on a solid archive (7z) the folder pass
+        makes the photos and documents, and once it is done, the videos that
+        can be reached cheaply follow here (streamed from a Store 7z, or
+        already in the folder buffer). Before, those waited until their tile
+        scrolled into view."""
+        if not self._active or self._backend is None:
+            return False
+        return self._backend.fast_seek or not self._pass_active
+
+    def _in_background(self, entry: ArchiveEntry) -> bool:
+        backend = self._backend
+        if backend is None:
+            return False
+        if backend.fast_seek:
+            return True
+        return kind_for_name(entry.name) is PreviewKind.VIDEO and (
+            backend.can_stream(entry) or backend.has_buffered(entry.path)
+        )
+
+    def _background_slots(self) -> int:
+        # Videos on a solid archive are made one at a time (_solid_video_gate):
+        # more in flight would only park pool threads that visible tiles need.
+        backend = self._backend
+        return self._threads * 2 if backend is not None and backend.fast_seek else 1
 
     def _rescan(self) -> None:
         """(Re)build the background set for a seek-friendly backend and top it
@@ -369,7 +393,7 @@ class ThumbnailLoader(QObject):
         self._pump_from = 0
         if self._background_enabled():
             limit = max(1, self._cache_budget // _THUMB_BYTES_ESTIMATE)
-            self._goal |= {e.path for e in self._folder[:limit]}
+            self._goal |= {e.path for e in self._folder[:limit] if self._in_background(e)}
         self._pump()
         self._emit_progress()
 
@@ -379,12 +403,14 @@ class ThumbnailLoader(QObject):
         # Walk forward from where the last pump stopped: entries before the
         # cursor are started or done, so each call is O(new work), not O(folder).
         limit = min(len(self._folder), max(1, self._cache_budget // _THUMB_BYTES_ESTIMATE))
-        while self._pump_from < limit and self._preload_inflight < self._threads * 2:
+        slots = self._background_slots()
+        while self._pump_from < limit and self._preload_inflight < slots:
             entry = self._folder[self._pump_from]
             self._pump_from += 1
             path = entry.path
             if (
-                path in self._cache
+                not self._in_background(entry)
+                or path in self._cache
                 or path in self._pending
                 or path in self._failed
                 or path in self._finished

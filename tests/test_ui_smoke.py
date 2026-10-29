@@ -1124,8 +1124,7 @@ def test_back_forward_mouse_buttons_and_breadcrumb_folders(tmp_path) -> None:  #
     window.go_forward()
     assert where() == "2024"
 
-    # The mouse's back button, pressed over the file list.
-    viewport = window._table.viewport()
+    # The mouse's back button (the native window gets it first).
     press = QMouseEvent(
         QMouseEvent.Type.MouseButtonPress,
         QPointF(10, 10),
@@ -1134,7 +1133,7 @@ def test_back_forward_mouse_buttons_and_breadcrumb_folders(tmp_path) -> None:  #
         Qt.MouseButton.BackButton,
         Qt.KeyboardModifier.NoModifier,
     )
-    QApplication.sendEvent(viewport, press)
+    QApplication.sendEvent(window.windowHandle(), press)
     assert where() == ""
 
     # The "/" after 2024 lists its folders; picking one jumps sideways.
@@ -1750,3 +1749,254 @@ def test_number_fields_in_the_settings_show_their_value() -> None:
         needed = field.fontMetrics().horizontalAdvance(spin.text())
         assert field.width() - 2 * settings_dialog.SPIN_TEXT_MARGIN >= needed, spin.text()
         spin.close()
+
+
+@pytest.mark.parametrize("kind", ["zip", "7z"])
+def test_renaming_a_folder_moves_all_of_it(tmp_path, monkeypatch, kind) -> None:  # noqa: ANN001
+    # The folder's own entries ("map/", "map/leeg/") move too: left behind,
+    # the old folder stayed in the archive next to the renamed one, and an
+    # empty subfolder did not come along.
+    import zipfile
+
+    import py7zr
+
+    from archy.ui.main_window import MainWindow, editing
+
+    archive = tmp_path / f"t.{kind}"
+    if kind == "zip":
+        with zipfile.ZipFile(archive, "w") as zf:
+            for name in ("map/", "map/sub/", "map/leeg/"):
+                zf.writestr(name, b"")
+            zf.writestr("map/a.txt", b"a")
+            zf.writestr("map/sub/b.txt", b"b")
+            zf.writestr("other.txt", b"o")
+    else:
+        src = tmp_path / "src"
+        (src / "map" / "sub").mkdir(parents=True)
+        (src / "map" / "leeg").mkdir()
+        (src / "map" / "a.txt").write_bytes(b"a")
+        (src / "map" / "sub" / "b.txt").write_bytes(b"b")
+        with py7zr.SevenZipFile(archive, "w") as z:
+            z.writeall(src / "map", "map")
+    app = _app()
+    window = MainWindow()
+    window.show()
+    _open(window, archive)
+    monkeypatch.setattr(editing.soft_dialog, "prompt_text", lambda *a, **k: "nieuw")
+    window._select_path("map")
+    window.rename_selected()
+    window.save_archive(blocking=True)
+    app.processEvents()
+    names = {e.path.rstrip("/") for e in window._backend.list_entries()}
+    assert not any(n == "map" or n.startswith("map/") for n in names), names
+    assert {"nieuw", "nieuw/sub", "nieuw/leeg", "nieuw/a.txt", "nieuw/sub/b.txt"} <= names
+    window.close()
+
+
+def test_mouse_back_works_anywhere_in_the_window(tmp_path) -> None:  # noqa: ANN001
+    # The press reaches the native window first, wherever the pointer is (the
+    # sidebar, the preview); a quick second press is a double click and
+    # counts too.
+    import zipfile
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "trip.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a/b/c/x.txt", "x")
+    app = _app()
+    window = MainWindow()
+    window.resize(1000, 650)
+    window.show()
+    app.processEvents()
+    _open(window, archive)
+    for name in ("a", "b", "c"):
+        window._enter_folder(window._nav[-1].children[name])
+
+    def where() -> str:
+        return "/".join(node.name for node in window._nav[1:])
+
+    def press(kind, widget, button) -> None:  # noqa: ANN001
+        point = QPointF(widget.mapTo(window, widget.rect().center()))
+        event = QMouseEvent(kind, point, point, button, button, Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(window.windowHandle(), event)
+
+    Press, Double = QMouseEvent.Type.MouseButtonPress, QMouseEvent.Type.MouseButtonDblClick
+    press(Press, window._sidebar, Qt.MouseButton.BackButton)
+    assert where() == "a/b"
+    press(Double, window._preview_panel, Qt.MouseButton.BackButton)
+    assert where() == "a"
+    press(Press, window._preview_panel, Qt.MouseButton.ForwardButton)
+    assert where() == "a/b"
+    press(Press, window._preview_panel, Qt.MouseButton.LeftButton)  # other buttons pass
+    assert where() == "a/b"
+    window.close()
+
+
+def test_a_long_path_folds_into_clickable_dots(tmp_path) -> None:  # noqa: ANN001
+    # The folders between the archive and the current one become "…" (the
+    # name in the tooltip, still clickable) before the Close button loses
+    # its text; a wide window shows the whole path again.
+    import zipfile
+
+    from PySide6.QtCore import Qt
+
+    from archy.ui.main_window import MainWindow
+
+    deep = ["Vakantie Dolomieten 2026", "Dag drie Seceda", "Zonsopgang boven", "Nog een map"]
+    archive = tmp_path / "Test.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("/".join(deep) + "/x.txt", "x")
+    app = _app()
+    window = MainWindow()
+    window.resize(1300, 650)
+    window.show()
+    _open(window, archive)
+    for name in deep:
+        window._enter_folder(window._nav[-1].children[name])
+    sizes = window._splitter.sizes()
+    window._splitter.setSizes([sizes[0], 640, sum(sizes) - sizes[0] - 640])
+    for _ in range(5):
+        app.processEvents()
+
+    def crumbs() -> list[str]:
+        app.processEvents()
+        buttons = [b for b, _name in window._crumbs_middle] + [window._crumb_last[0]]
+        return ["Test.zip", *(b.text() for b in buttons)]
+
+    shown = crumbs()
+    assert shown[0] == "Test.zip" and shown[-1] == "Nog een map"
+    assert "…" in shown, shown
+    close = window._crumb_close
+    assert close.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+    assert close.width() >= close.sizeHint().width()  # "Close" stays readable
+    dots = next(b for b, _name in window._crumbs_middle if b.text() == "…")
+    assert dots.toolTip() in deep
+    target = deep.index(dots.toolTip())
+    dots.click()
+    assert [n.name for n in window._nav[1:]] == deep[: target + 1]
+
+    window.resize(1900, 650)
+    window._splitter.setSizes([sizes[0], 1400, 300])
+    for name in deep[target + 1 :]:
+        window._enter_folder(window._nav[-1].children[name])
+    for _ in range(5):
+        app.processEvents()
+    assert crumbs() == ["Test.zip", *deep]
+    window.close()
+
+
+def test_video_thumbnails_of_a_store_7z_come_without_scrolling(tmp_path) -> None:  # noqa: ANN001
+    # On a solid archive the folder pass makes the photos; the videos it
+    # leaves out used to wait until their tile was painted. Now they follow
+    # in the background (streamed from a Store 7z), one at a time.
+    import io
+    import time
+
+    py7zr = pytest.importorskip("py7zr")
+    av = pytest.importorskip("av")
+    from archy.core.factory import backend_for
+    from archy.ui.thumbnail_loader import ThumbnailLoader
+
+    app = _app()
+    video = io.BytesIO()
+    _write_tiny_video(av, video)
+    archive = tmp_path / "store.7z"
+    with py7zr.SevenZipFile(archive, "w", filters=[{"id": py7zr.FILTER_COPY}]) as z:
+        for i in range(3):
+            z.writestr(video.getvalue(), f"clips/clip{i}.mp4")
+    backend = backend_for(archive)
+    backend.list_entries()
+    loader = ThumbnailLoader()
+    loader.set_backend(backend)
+    entries = [e for e in backend.list_entries() if not e.is_dir]
+    assert all(backend.can_stream(e) for e in entries)
+    loader.set_active(True)
+    loader.set_folder(entries)  # no tile asks for anything
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and len(loader._cache) < 3:
+        app.processEvents()
+        time.sleep(0.01)
+    assert sorted(loader._cache) == sorted(e.path for e in entries)
+
+    # While a folder pass runs, the videos wait for it (no competing reads).
+    loader.clear()
+    loader._cache.clear()
+    loader.set_pass_active(True)
+    loader.set_folder(entries)
+    for _ in range(20):
+        app.processEvents()
+    assert not loader._pending
+
+
+def test_a_video_shows_at_100_percent_and_drags_like_a_photo() -> None:
+    # Fit or 100% (one video pixel per point): a click on the video toggles
+    # it, at the clicked point; at 100% the video is dragged around by hand.
+    import io
+    import time
+
+    av = pytest.importorskip("av")
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    from archy.services.providers import build_preview_widget
+
+    app = _app()
+    video = io.BytesIO()
+    with av.open(video, "w", format="mp4") as out:
+        stream = out.add_stream("mpeg4", rate=25)
+        stream.width, stream.height, stream.pix_fmt = 640, 480, "yuv420p"
+        for i in range(10):
+            frame = av.VideoFrame(640, 480, "rgb24")
+            frame.planes[0].update(bytes([i * 20]) * (640 * 480 * 3))
+            for packet in stream.encode(frame.reformat(format="yuv420p")):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+    widget = build_preview_widget("clip.mp4", video.getvalue())
+    widget.resize(320, 300)
+    widget.show()
+    stage = widget._video_stage
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not stage._native.isValid():
+        app.processEvents()
+        time.sleep(0.01)
+    assert (stage._native.width(), stage._native.height()) == (640, 480)
+    picture = stage.widget()
+    assert picture.width() <= stage.viewport().width()  # fitted
+
+    def mouse(kind, x: int, y: int) -> None:  # noqa: ANN001
+        point = QPointF(x, y)
+        event = QMouseEvent(
+            kind,
+            point,
+            point,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton
+            if kind != QMouseEvent.Type.MouseButtonRelease
+            else Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(picture, event)
+        app.processEvents()
+
+    mouse(QMouseEvent.Type.MouseButtonPress, 10, 10)  # a click: 100% at that corner
+    mouse(QMouseEvent.Type.MouseButtonRelease, 10, 10)
+    assert stage.actual and (picture.width(), picture.height()) == (640, 480)
+    assert picture.cursor().shape() == Qt.CursorShape.OpenHandCursor
+    start = QPoint(stage.horizontalScrollBar().value(), stage.verticalScrollBar().value())
+    mouse(QMouseEvent.Type.MouseButtonPress, 100, 100)  # drag 40 left, 30 up
+    mouse(QMouseEvent.Type.MouseMove, 60, 70)
+    mouse(QMouseEvent.Type.MouseButtonRelease, 60, 70)
+    moved = QPoint(stage.horizontalScrollBar().value(), stage.verticalScrollBar().value())
+    assert moved - start == QPoint(40, 30)
+    assert stage.actual  # a drag is no click
+    stage.toggle()  # the 100% button
+    assert not stage.actual and picture.width() <= stage.viewport().width()
+    widget._zx_cleanup()
+    widget.close()

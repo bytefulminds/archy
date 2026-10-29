@@ -248,10 +248,11 @@ class EditingMixin:
         new_path = f"{parent}/{new_name}" if parent else new_name
         try:
             if node.is_dir:
+                # Every entry under the folder moves, its own folder entries
+                # included ("map/", "map/empty/"): left behind, they kept the
+                # old folder in the archive next to the renamed one.
                 old_pre = stripped
                 for e in self._backend.list_effective_entries():
-                    if e.is_dir:
-                        continue
                     if e.path == old_pre or e.path.startswith(old_pre + "/"):
                         self._backend.rename(e.path, new_path + e.path[len(old_pre) :])
             else:

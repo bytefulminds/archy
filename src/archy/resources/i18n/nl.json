@@ -449,6 +449,8 @@
     "update.later": "Later",
     "update.skip": "Deze versie overslaan",
     "update.latest": "Je hebt de nieuwste versie van Archy ({current}).",
-    "update.failed": "Archy kon niet controleren op een nieuwe versie: {reason}"
+    "update.failed": "Archy kon niet controleren op een nieuwe versie: {reason}",
+    "preview.video_actual": "Op 100% tonen (of klik op de video)",
+    "preview.video_fit": "Passend in het venster (of klik op de video)"
   }
 }

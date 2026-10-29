@@ -449,6 +449,8 @@
     "update.later": "Later",
     "update.skip": "Skip this version",
     "update.latest": "You have the latest version of Archy ({current}).",
-    "update.failed": "Archy could not check for a new version: {reason}"
+    "update.failed": "Archy could not check for a new version: {reason}",
+    "preview.video_actual": "Show at 100% (or click the video)",
+    "preview.video_fit": "Fit to the pane (or click the video)"
   }
 }

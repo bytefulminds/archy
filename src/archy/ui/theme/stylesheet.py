@@ -385,6 +385,8 @@ _TEMPLATE = """
     QToolButton#videoBtn {{
         background: transparent; border: none; border-radius: 8px; padding: 4px;
     }}
+    QScrollArea#videoStage {{ background: transparent; border: none; }}
+    QScrollArea#videoStage > QWidget {{ background: transparent; }}
     QToolButton#videoBtn:hover {{ background: {_GLASS_STRONG}; }}
     QLabel#videoTime {{ color: #CFD9DE; font-family: "{MONO_FAMILY}"; font-size: 11px; }}
     QSlider#videoSeek {{ min-height: 18px; }}

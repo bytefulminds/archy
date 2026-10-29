@@ -70,6 +70,13 @@ class WindowFrameMixin:
         if hasattr(self, "_sidebar"):
             self._sidebar.setVisible(width >= 720)
 
+    def showEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        super().showEvent(event)  # type: ignore[misc]
+        # The native window exists now (Qt may make a new one, e.g. on macOS
+        # when a web page first needs a GPU surface): the mouse's back and
+        # forward buttons are filtered there, for the whole window.
+        self._mouse_nav.watch(self.windowHandle())
+
     def resizeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
         super().resizeEvent(event)
         # No shadow gap when maximized (the window fills the screen).

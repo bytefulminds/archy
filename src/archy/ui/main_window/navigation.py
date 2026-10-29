@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from PySide6.QtCore import (
     QEvent,
     QItemSelectionModel,
@@ -27,24 +29,60 @@ from archy.ui.main_window.constants import (
 )
 from archy.ui.settings import view_labels
 
+_MOUSE_PRESSES = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
+_CRUMB_ELLIPSIS = "\u2026"
+_LAST_CRUMB_MIN = 60  # px the current folder's name keeps when it is shortened
+
+
+class _ResizeWatcher(QObject):
+    """Calls back when the watched widget changes size."""
+
+    def __init__(self, parent, on_resize) -> None:  # noqa: ANN001 - QObject, () -> None
+        super().__init__(parent)
+        self._on_resize = on_resize
+
+    def eventFilter(self, _obj, event) -> bool:  # noqa: ANN001, N802 - Qt override
+        if event.type() == QEvent.Type.Resize:
+            self._on_resize()
+        return False
+
 
 class MouseNavFilter(QObject):
     """The mouse's back and forward buttons go back and forward through the
-    folders, wherever the pointer is in the window."""
+    folders, wherever the pointer is in the window.
 
-    def __init__(self, on_step) -> None:  # noqa: ANN001 - (step: int) -> None
-        super().__init__()
+    It filters the window's native window (its QWindow), which gets every
+    mouse event of the window before Qt hands it to the widget under the
+    pointer: the preview's image view, a web page, the sidebar, the header
+    all count. (Filters on a few views missed the presses that another child
+    widget kept, which was most of the window.) A quick second press arrives
+    as a double click, so that counts as a press too."""
+
+    def __init__(self, parent, on_step) -> None:  # noqa: ANN001 - QObject, (step: int) -> None
+        super().__init__(parent)
         self._on_step = on_step
+        self._watched = None
+
+    def watch(self, handle) -> None:  # noqa: ANN001 - QWindow | None
+        """Filter ``handle``; again after Qt made a new native window."""
+        if handle is None or handle is self._watched:
+            return
+        if self._watched is not None:
+            with contextlib.suppress(RuntimeError):  # the old one is gone
+                self._watched.removeEventFilter(self)
+        handle.installEventFilter(self)
+        self._watched = handle
 
     def eventFilter(self, _obj, event) -> bool:  # noqa: ANN001, N802 - Qt override
-        if event.type() == QEvent.Type.MouseButtonPress:
-            button = event.button()
-            if button == Qt.MouseButton.BackButton:
-                self._on_step(-1)
-                return True
-            if button == Qt.MouseButton.ForwardButton:
-                self._on_step(1)
-                return True
+        if event.type() not in _MOUSE_PRESSES:
+            return False
+        button = event.button()
+        if button == Qt.MouseButton.BackButton:
+            self._on_step(-1)
+            return True
+        if button == Qt.MouseButton.ForwardButton:
+            self._on_step(1)
+            return True
         return False
 
 
@@ -207,6 +245,12 @@ class NavigationMixin:
             view.scrollTo(index, hint)
 
     def _rebuild_breadcrumb(self) -> None:
+        self._crumbs_middle: list[tuple[QToolButton, str]] = []
+        self._crumb_last: tuple[QToolButton, str] | None = None
+        self._crumb_close: QToolButton | None = None
+        if getattr(self, "_crumb_watcher", None) is None:
+            self._crumb_watcher = _ResizeWatcher(self, self._fit_breadcrumb)
+            self._breadcrumb.installEventFilter(self._crumb_watcher)
         while self._breadcrumb_layout.count():
             item = self._breadcrumb_layout.takeAt(0)
             widget = item.widget()
@@ -262,8 +306,12 @@ class NavigationMixin:
             crumb.setText(name)
             if depth == last:
                 crumb.setEnabled(False)
+                if depth > 0:
+                    self._crumb_last = (crumb, name)
             else:
                 crumb.clicked.connect(lambda _c=False, d=depth: self._go_to_depth(d))
+                if depth > 0:
+                    self._crumbs_middle.append((crumb, name))
             self._breadcrumb_layout.addWidget(crumb)
             if depth == 0 and self._outer_levels:
                 badge = QLabel(tr("nested.badge"))
@@ -275,6 +323,53 @@ class NavigationMixin:
             self._breadcrumb_layout.addWidget(self._crumb_menu_button(last))
         self._breadcrumb_layout.addStretch(1)
         self._add_breadcrumb_close()
+        self._fit_breadcrumb()
+        # Again once the new buttons are polished (their stylesheet font and
+        # padding decide how wide they really are).
+        QTimer.singleShot(0, self._fit_breadcrumb)
+
+    def _fit_breadcrumb(self) -> None:
+        """Make the path fit the bar: the folders between the archive and the
+        current one become "\u2026" from the left (still clickable, the name in
+        the tooltip), then the current folder's name is shortened, and only
+        then the Close button loses its text. So "Test.zip / a / b / Current"
+        becomes "Test.zip / \u2026 / \u2026 / Current" in a narrow window."""
+        available = self._breadcrumb.contentsRect().width()
+        if available <= 0 or not hasattr(self, "_crumbs_middle"):
+            return
+        layout = self._breadcrumb_layout
+
+        def needed() -> int:
+            layout.invalidate()
+            return layout.sizeHint().width()
+
+        for button, name in self._crumbs_middle:
+            button.setText(name)
+            button.setToolTip("")
+        if self._crumb_last is not None:
+            last, name = self._crumb_last
+            last.setText(name)
+            last.setToolTip("")
+        close = self._crumb_close
+        if close is not None and not self._outer_levels:
+            close.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+
+        for button, name in self._crumbs_middle:
+            if needed() <= available:
+                return
+            button.setText(_CRUMB_ELLIPSIS)
+            button.setToolTip(name)
+        over = needed() - available
+        if over > 0 and self._crumb_last is not None:
+            last, name = self._crumb_last
+            metrics = last.fontMetrics()
+            width = max(_LAST_CRUMB_MIN, metrics.horizontalAdvance(name) - over)
+            short = metrics.elidedText(name, Qt.TextElideMode.ElideMiddle, width)
+            if short != name:
+                last.setText(short)
+                last.setToolTip(name)
+        if needed() > available and close is not None:
+            close.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
 
     def _add_history_buttons(self) -> None:
         history = getattr(self, "_history", [])
@@ -337,6 +432,7 @@ class NavigationMixin:
             close_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         close_btn.clicked.connect(self.close_archive)
         self._breadcrumb_layout.addWidget(close_btn)
+        self._crumb_close = close_btn
 
     def _update_nav_state(self) -> None:
         can_up = len(self._nav) > 1

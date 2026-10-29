@@ -105,9 +105,12 @@ third-party components with their licenses, and the notices text built from
 - `providers.py` - builds the actual Qt preview widget from bytes
   (`build_preview_widget`) or from a temp-file path
   (`build_preview_widget_from_path`, used by the memory-pressure fallback). This
-  one file does import Qt - it is the bridge into the UI.
+  one file does import Qt - it is the bridge into the UI. A video sits in a
+  `_VideoStage` (a QScrollArea around the QVideoWidget): fitted, or at its
+  decoded size (QVideoSink.videoSize) with hand-drag panning; a click toggles,
+  the wheel goes to the container for frame steps.
 - `text_decode.py` - decode bytes to text with charset fallback.
-- `text_view.py` - the text preview: syntax colours (JSON, YAML, TOML,
+- `text_view.py` - the text preview: syntax colours (JSON, YAML, TOML, CSS,
   HTML/XML, Markdown; VS Code's dark colours) and rainbow CSV through
   `QSyntaxHighlighter` (skipped above `HIGHLIGHT_LIMIT` characters), and for
   HTML/Markdown a rendered page (`OfflineBrowser`: loads stylesheets and
@@ -238,6 +241,9 @@ All of this lives in `core/backend.py`:
   7z; None elsewhere). Videos and PDFs then play/open at once through a
   `ReaderDevice` (`services/encrypted_device.py`) instead of being loaded whole
   first, and video thumbnails read only the parts PyAV needs (one at a time).
+  The thumbnail loader makes those in the background once the folder pass is
+  done (`_background_enabled` / `_in_background`), one in flight, so all
+  videos of a folder get one without their tiles being painted.
 - **`mixed_storage()`** - (stored files, compressed files) when an archive
   mixes the two (a Store 7z with files later added compressed, typically by
   7-Zip's drag and drop); None otherwise. No I/O: the 7z backend counts it
@@ -498,8 +504,12 @@ inherits from. This keeps each area easy to find and read without a
   `ui/busy_overlay.py` shows a spinner over the workspace.
 - `navigation.py` (`NavigationMixin`) - folder navigation and the breadcrumb:
   back/forward history (folder paths by name, so a reload keeps it; mouse
-  buttons through `MouseNavFilter` on the views' viewports), "/" separators
-  that drop down the sibling folders, and the crumbs of outer archives.
+  buttons through `MouseNavFilter` on the window's QWindow, which gets every
+  mouse event of the window before the widget under the pointer, installed in
+  `showEvent`), "/" separators that drop down the sibling folders, the crumbs
+  of outer archives, and `_fit_breadcrumb`: when the path does not fit, the
+  middle crumbs become "…" (clickable, name as tooltip), then the current
+  folder's name is elided, and only then Close loses its text.
 - `nested.py` (`NestedMixin`) - archives inside an archive: the outer
   archive's state is kept as a `_Level` while the inner one is shown; going
   back restores it and closes the inner backend.

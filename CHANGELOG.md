@@ -10,6 +10,30 @@ next release.
 
 ## [Unreleased]
 
+### Added
+
+- **Videos at 100%.** Click a video (or the magnifier under it) to see it at
+  its full size, drag it around with the hand, and click again to fit it to
+  the pane, like a photo.
+- **Colours for CSS.** Stylesheets (.css, .scss, .less) get syntax colours:
+  selectors, properties, values, numbers and colours, at-rules and comments.
+
+### Changed
+
+- A long path folds up when it does not fit: the folders between the archive
+  and the current one become "…", still clickable, with the name when you
+  point at them. The Close button keeps its text.
+- In a large folder of a 7z made with Store, the thumbnails of all videos are
+  made in the background after the photos, instead of only when you scroll to
+  them or filter on videos.
+- The mouse's back and forward buttons work anywhere in the window (the
+  preview, the sidebar, the path), also when pressed twice quickly.
+
+### Fixed
+
+- Renaming a folder in a zip or 7z left the old folder in the archive (with
+  any empty folders in it) next to the renamed one; the whole folder moves now.
+
 ## [0.3.0] - 2026-10-12
 
 ### Added

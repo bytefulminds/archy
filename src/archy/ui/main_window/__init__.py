@@ -242,15 +242,11 @@ class MainWindow(
         self._build_resize_grips(central)
         self._build_progress_widgets()
         self._prepare_for_web_pages()
-        # The mouse's back/forward buttons, wherever they are pressed (the
-        # views' viewports take mouse presses before the window sees them).
+        # The mouse's back/forward buttons, wherever they are pressed in the
+        # window: filtered on the native window once it exists (showEvent).
         self._mouse_nav = MouseNavFilter(
-            lambda step: self.go_back() if step < 0 else self.go_forward()
+            self, lambda step: self.go_back() if step < 0 else self.go_forward()
         )
-        for widget in (self, self._table, self._compact, self._grid, self._large):
-            target = widget.viewport() if hasattr(widget, "viewport") else widget
-            target.installEventFilter(self._mouse_nav)
-        self._preview_container.installEventFilter(self._mouse_nav)
         self._set_status(tr("status.ready"))
         self._update_nav_state()
         self._update_open_state()

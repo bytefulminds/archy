@@ -3,11 +3,13 @@ from __future__ import annotations
 import contextlib
 from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QIODevice, QObject, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QFontDatabase, QPixmap
 from PySide6.QtWidgets import (
+    QFrame,
     QLabel,
     QPlainTextEdit,
+    QScrollArea,
     QSlider,
     QVBoxLayout,
     QWidget,
@@ -48,6 +50,132 @@ class _VideoContainer(QWidget):
             event.accept()
             return
         super().wheelEvent(event)
+
+
+_CLICK_SLOP = 4  # px of movement below which a press+release is a click, not a drag
+
+
+class _VideoStage(QScrollArea):
+    """The picture of a video, like a photo: fitted to the pane, or at 100%
+    (one video pixel per screen point) with the hand to drag it around. A
+    click toggles the two (zooming in on the clicked point), and so does the
+    100% button under the video. The wheel is left to the container, which
+    steps frames while paused."""
+
+    mode_changed = Signal(bool)  # True at 100%
+
+    def __init__(self, video: QWidget, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("videoStage")
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.viewport().setAutoFillBackground(False)
+        self._video = video
+        self._native = QSize()
+        self._actual = False
+        self._press: QPoint | None = None
+        self._scroll_at_press = QPoint()
+        self.setWidget(video)
+        self.setWidgetResizable(True)
+        video.installEventFilter(self)
+
+    # ------------------------------------------------------------- state
+    @property
+    def actual(self) -> bool:
+        return self._actual
+
+    def set_native_size(self, size: QSize) -> None:
+        if size.isValid() and size != self._native:
+            self._native = QSize(size)
+            if self._actual:
+                self._video.resize(self._native)
+                self._update_cursor()
+
+    def _larger_than_view(self) -> bool:
+        view = self.viewport().size()
+        return self._native.width() > view.width() or self._native.height() > view.height()
+
+    def toggle(self, at: QPoint | None = None) -> None:
+        """Fit <-> 100%; ``at`` (in video coordinates) stays under the pointer."""
+        if self._actual:
+            self.fit()
+        else:
+            self.to_actual(at)
+
+    def fit(self) -> None:
+        self._actual = False
+        self.setWidgetResizable(True)
+        self._update_cursor()
+        self.mode_changed.emit(False)
+
+    def to_actual(self, at: QPoint | None = None) -> None:
+        if not self._native.isValid():
+            return  # the size is not known yet (nothing decoded)
+        shown = self._video.size()
+        if at is not None and shown.width() > 0 and shown.height() > 0:
+            fx, fy = at.x() / shown.width(), at.y() / shown.height()
+            in_view = self._video.mapTo(self.viewport(), at)
+        else:
+            fx = fy = 0.5
+            in_view = self.viewport().rect().center()
+        self._actual = True
+        self.setWidgetResizable(False)
+        self._video.resize(self._native)
+        self.horizontalScrollBar().setValue(round(fx * self._native.width() - in_view.x()))
+        self.verticalScrollBar().setValue(round(fy * self._native.height() - in_view.y()))
+        self._update_cursor()
+        self.mode_changed.emit(True)
+
+    def _update_cursor(self) -> None:
+        if self._actual and self._larger_than_view():
+            self._video.setCursor(Qt.CursorShape.OpenHandCursor)
+        else:
+            self._video.setCursor(Qt.CursorShape.ArrowCursor)
+
+    # ------------------------------------------------------------- events
+    def resizeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        super().resizeEvent(event)
+        self._update_cursor()
+
+    def wheelEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        event.ignore()  # to the container: frame steps while paused
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: ANN001, N802 - Qt override
+        if obj is not self._video:
+            return super().eventFilter(obj, event)
+        kind = event.type()
+        if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            self._press = event.position().toPoint()
+            self._scroll_at_press = QPoint(
+                self.horizontalScrollBar().value(), self.verticalScrollBar().value()
+            )
+            if self._actual and self._larger_than_view():
+                self._video.setCursor(Qt.CursorShape.ClosedHandCursor)
+            return True
+        if kind == QEvent.Type.MouseMove and self._press is not None:
+            if self._actual:
+                # The video moves with the pointer, so measure in the viewport.
+                moved = self._video.mapTo(self.viewport(), event.position().toPoint())
+                start = self._video.mapTo(self.viewport(), self._press)
+                delta = moved - start
+                self.horizontalScrollBar().setValue(self._scroll_at_press.x() - delta.x())
+                self.verticalScrollBar().setValue(self._scroll_at_press.y() - delta.y())
+            return True
+        if kind == QEvent.Type.MouseButtonRelease and self._press is not None:
+            press, self._press = self._press, None
+            scrolled = QPoint(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
+            dragged = (scrolled - self._scroll_at_press).manhattanLength()
+            moved = (event.position().toPoint() - press).manhattanLength()
+            if dragged <= _CLICK_SLOP and moved <= _CLICK_SLOP:
+                self.toggle(press)
+            else:
+                self._update_cursor()
+            return True
+        # QScrollArea follows its widget's size (its scroll ranges) here too.
+        return super().eventFilter(obj, event)
 
 
 class DetailsSource(QObject):
@@ -483,8 +611,14 @@ def _build_video(
         # picture, and the same controls as a video.
         video = _AudioStage(container)
     else:
-        video = QVideoWidget(container)
+        video = QVideoWidget()
         player.setVideoOutput(video)
+        stage = _VideoStage(video, container)
+        container._video_stage = stage  # type: ignore[attr-defined]
+        with contextlib.suppress(Exception):  # the decoded size, once known
+            video.videoSink().videoSizeChanged.connect(
+                lambda: stage.set_native_size(video.videoSink().videoSize())
+            )
 
     buffer = None
     if isinstance(source, QIODevice):
@@ -522,6 +656,19 @@ def _build_video(
     back_button = _vbtn("back10")
     play_button = _vbtn("play")
     fwd_button = _vbtn("fwd10")
+    zoom_button = None
+    if not audio_only:
+        zoom_button = _vbtn("zoom_in")
+        zoom_button.setToolTip(tr("preview.video_actual"))
+        zoom_button.clicked.connect(lambda: stage.toggle())
+
+        def on_mode(actual: bool) -> None:
+            zoom_button.setIcon(
+                theme.symbol_icon("zoom_out" if actual else "zoom_in", 18, "#DFE7EC")
+            )
+            zoom_button.setToolTip(tr("preview.video_fit" if actual else "preview.video_actual"))
+
+        stage.mode_changed.connect(on_mode)
     position = _ClickSlider(Qt.Orientation.Horizontal, container)
     position.setObjectName("videoSeek")
     time_label = QLabel("0:00 / 0:00", container)
@@ -575,6 +722,7 @@ def _build_video(
                 items.append(
                     ("details.resolution", file_details.dimensions(size.width(), size.height()))
                 )
+                stage.set_native_size(size)
         with contextlib.suppress(Exception):
             rate = float(meta.value(QMediaMetaData.Key.VideoFrameRate) or 0)
             if rate > 0:
@@ -638,6 +786,8 @@ def _build_video(
     controls.addWidget(fwd_button)
     controls.addWidget(position, stretch=1)
     controls.addWidget(time_label)
+    if zoom_button is not None:
+        controls.addWidget(zoom_button)
 
     def cleanup() -> None:
         # THE hard constraint (from repeated macOS stack dumps): on the Qt6
@@ -668,7 +818,7 @@ def _build_video(
     container._zx_step = None if audio_only else step_frame  # type: ignore[attr-defined]
     container._zx_cleanup = cleanup  # type: ignore[attr-defined]
 
-    layout.addWidget(video, stretch=1)
+    layout.addWidget(video if audio_only else stage, stretch=1)
     layout.addWidget(control_bar)
     return container
 

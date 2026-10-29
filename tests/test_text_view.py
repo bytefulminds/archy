@@ -61,6 +61,8 @@ def _view(name: str, text: str, *, editable: bool = False):  # noqa: ANN202
         ("e.htm", "html"),
         ("f.md", "markdown"),
         ("g.txt", ""),
+        ("h.CSS", "css"),
+        ("i.scss", "css"),
     ],
 )
 def test_text_kinds(name: str, kind: str) -> None:
@@ -85,6 +87,38 @@ def test_yaml_and_toml() -> None:
     assert _color(toml, 1, 0) == text_view._KEY.upper()
     assert _color(toml, 1, 9) == text_view._STRING.upper()
     assert _color(toml, 2, 8) == text_view._KEYWORD.upper()
+
+
+def test_css_selectors_properties_and_values() -> None:
+    css = (
+        "/* site\n"
+        "   styles */\n"
+        "@media (max-width: 600px) {\n"
+        "  .card:hover, #top a {\n"
+        "    color: #ff8800 !important;\n"
+        '    font: 12px/1.4 "Inter", sans-serif;\n'
+        "    margin: calc(2em - 1px) auto\n"
+        "  }\n"
+        "}\n"
+        "h1 { --gap: 8px }\n"
+    )
+    _w, edit = _view("site.css", css)
+    color = lambda line, col: _color(edit, line, col)  # noqa: E731
+    assert color(0, 3) == color(1, 5) == text_view._COMMENT.upper()  # a comment over 2 lines
+    assert color(2, 1) == text_view._KEYWORD.upper()  # @media
+    assert color(3, 3) == text_view._SECTION.upper()  # .card
+    assert color(3, 9) == text_view._KEY.upper()  # :hover
+    assert color(3, 20) == text_view._TAG.upper()  # a
+    assert color(4, 5) == text_view._KEY.upper()  # color
+    assert color(4, 12) == text_view._NUMBER.upper()  # #ff8800
+    assert color(4, 21) == text_view._KEYWORD.upper()  # !important
+    assert color(5, 10) == text_view._NUMBER.upper()  # 12px
+    assert color(5, 21) == text_view._STRING.upper()  # "Inter"
+    assert color(5, 30) == text_view._STRING.upper()  # sans-serif
+    assert color(6, 13) == text_view._SECTION.upper()  # calc(
+    assert color(6, 29) == text_view._STRING.upper()  # auto, the last value without ;
+    assert color(9, 0) == text_view._TAG.upper()  # h1
+    assert color(9, 6) == text_view._KEY.upper()  # --gap
 
 
 def test_rainbow_csv_follows_quotes_and_line_breaks() -> None:

@@ -54,8 +54,8 @@ videos, documents and other files.
   results show where each file lives. Double-click one to go there.
 - **Filter the current folder** with **Ctrl+F**.
 - **Back and forward** through the folders you visited with the arrows at the
-  start of the path, the mouse's back and forward buttons, or **Alt+Left** /
-  **Alt+Right** (**Cmd+[** / **Cmd+]** on macOS).
+  start of the path, the mouse's back and forward buttons (anywhere in the
+  window), or **Alt+Left** / **Alt+Right** (**Cmd+[** / **Cmd+]** on macOS).
 - **Find the selection again:** after scrolling away in a long folder, the
   round button with the target, at the far left above the list, scrolls the
   selected file back into the middle of the view.
@@ -66,6 +66,9 @@ videos, documents and other files.
 - **Jump to a folder next to this one:** click a **/** in the path to see the
   folders at that level (20 at a time); type to narrow the list down, use the
   arrow keys and Enter, or click one.
+- **A long path** folds up when it does not fit: the folders between the
+  archive and the current one become **…**, which you can still click (point at
+  one to see its name).
 - **Sort** by name, type, size or date modified, ascending or descending, with
   the sort button next to the views (in the list view also by clicking a
   column header). Folders always come first, in search results too. Archy
@@ -126,9 +129,12 @@ again. **Space** pauses and continues, the arrow keys go back and forward,
 
 **Video.** Play and pause with **Space**, jump 10 seconds back or forward, drag
 the seek bar or click on it, and step frame by frame with the scroll wheel
-while paused. In a 7z made with *Store* a video starts at once and is read
-while it plays, however large it is. Thumbnails of portrait phone videos stand
-upright.
+while paused. Like a photo, a video is fitted to the pane: click it (or the
+magnifier under it) to see it at 100%, drag it around with the hand, and click
+again to fit it back. In a 7z made with *Store* a video starts at once and is
+read while it plays, however large it is, and the thumbnails of all videos in
+a folder are made without scrolling to them. Thumbnails of portrait phone
+videos stand upright.
 
 **Music.** MP3, FLAC, WAV, M4A/AAC, Ogg, Opus, WMA and AIFF play in the
 preview with the same controls as a video, showing the cover art, title and
@@ -157,6 +163,7 @@ older Windows code pages) and emoji show in colour. Some formats get more:
 | Format | What you see |
 | --- | --- |
 | JSON, YAML, TOML, XML | Syntax colours: keys, text, numbers, true/false/null and comments each in their own colour |
+| CSS, SCSS, Less | Syntax colours: selectors, properties, values, numbers and colours, at-rules and comments |
 | CSV, TSV | A table, with every column in its own colour; switch to **Source** for the text, where every column keeps its colour ("rainbow CSV"). The delimiter (comma, semicolon, tab or `\|`) is detected automatically |
 | HTML | The page the way a browser shows it; switch to **Source** for the HTML |
 | Markdown | The formatted text; switch to **Source** for the Markdown |

@@ -73,6 +73,9 @@ _EXT_KIND = {
     ".xml": "xml",
     ".md": "markdown",
     ".markdown": "markdown",
+    ".css": "css",
+    ".scss": "css",
+    ".less": "css",
 }
 RENDERABLE = {"html", "markdown", "csv"}
 
@@ -105,7 +108,7 @@ _show_source = {"html": False, "markdown": False, "csv": False}
 
 
 def text_kind(name: str) -> str:
-    """'json', 'yaml', 'toml', 'csv', 'html', 'xml', 'markdown' or ''."""
+    """'json', 'yaml', 'toml', 'csv', 'html', 'xml', 'markdown', 'css' or ''."""
     dot = name.rfind(".")
     return _EXT_KIND.get(name[dot:].lower(), "") if dot >= 0 else ""
 
@@ -262,6 +265,122 @@ class MarkupHighlighter(_StatefulHighlighter):
             pos = end
 
 
+class CssHighlighter(_StatefulHighlighter):
+    """CSS (and SCSS/Less, which nest the same way): selectors, at-rules,
+    properties, values, numbers with units, colours, strings, !important and
+    comments. A piece of text ended by ``{`` is a selector; inside braces,
+    ``name: value`` is a declaration. The block state carries the brace depth
+    and whether a comment is still open, so both span lines."""
+
+    _number = re.compile(r"(?<![\w#.-])-?(?:\d+\.?\d*|\.\d+)(?:%|[a-zA-Z]+)?")
+    _hex = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+    _string = re.compile(_STR_RE + r"|'(?:[^'\\]|\\.)*'")
+    _function = re.compile(r"[\w-]+(?=\()")
+    _word = re.compile(r"[a-zA-Z_][\w-]*")
+    _property = re.compile(r"^\s*([$@]?-{0,2}[a-zA-Z_][\w-]*)\s*(:)")
+    _at_rule = re.compile(r"@[\w-]+")
+    _important = re.compile(r"!\s*important\b", re.IGNORECASE)
+    _class_id = re.compile(r"[.#][\w-]+")
+    _pseudo = re.compile(r"::?[\w-]+")
+    _attribute = re.compile(r"\[[^\]]*\]")
+
+    def __init__(self, document: QTextDocument) -> None:
+        super().__init__(document)
+        self._f_selector = _fmt(_TAG)
+        self._f_class = _fmt(_SECTION)
+        self._f_pseudo = _fmt(_KEY)
+        self._f_property = _fmt(_KEY)
+        self._f_value = _fmt(_STRING)
+        self._f_number = _fmt(_NUMBER)
+        self._f_function = _fmt(_SECTION)
+        self._f_keyword = _fmt(_KEYWORD, bold=True)
+        self._f_punct = _fmt(_PUNCT)
+        self._f_comment = _fmt(_COMMENT, italic=True)
+
+    def highlightBlock(self, text: str) -> None:  # noqa: N802 - Qt override
+        state = max(self.previousBlockState(), 0)
+        depth, in_comment = state >> 1, state & 1
+        comments: list[tuple[int, int]] = []
+        pos = 0
+        while pos <= len(text):
+            if in_comment:
+                end = text.find("*/", pos)
+                if end < 0:
+                    comments.append((pos, len(text)))
+                    break
+                comments.append((pos, end + 2))
+                pos, in_comment = end + 2, 0
+                continue
+            start = text.find("/*", pos)
+            if start < 0:
+                break
+            pos, in_comment = start + 2, 1
+            comments.append((start, start + 2))
+        # Merge each "/*" marker with the rest of its comment.
+        merged: list[tuple[int, int]] = []
+        for a, b in comments:
+            if merged and merged[-1][1] == a:
+                merged[-1] = (merged[-1][0], b)
+            else:
+                merged.append((a, b))
+        code = list(text)
+        for a, b in merged:
+            code[a:b] = " " * (b - a)
+        masked = "".join(code)
+
+        start = 0
+        for i, char in enumerate(masked):
+            if char in "{};":
+                self._segment(masked, start, i, char, depth)
+                self.setFormat(i, 1, self._f_punct)
+                depth = depth + 1 if char == "{" else max(0, depth - 1) if char == "}" else depth
+                start = i + 1
+        self._segment(masked, start, len(masked), "", depth)
+        for a, b in merged:
+            self.setFormat(a, b - a, self._f_comment)
+        self.setCurrentBlockState(min(depth, 1 << 20) << 1 | in_comment)
+
+    def _segment(self, text: str, start: int, end: int, ender: str, depth: int) -> None:
+        piece = text[start:end]
+        if not piece.strip():
+            return
+        declaration = depth > 0 and ender != "{" and (ender or ":" in piece)
+        if piece.lstrip().startswith("@"):
+            self._values(piece, start, skip=0)
+            match = self._at_rule.search(piece)
+            if match is not None:
+                self.setFormat(start + match.start(), len(match.group()), self._f_keyword)
+        elif declaration:
+            prop = self._property.match(piece)
+            if prop is None:
+                self._values(piece, start, skip=0)
+                return
+            self.setFormat(start + prop.start(1), len(prop.group(1)), self._f_property)
+            self.setFormat(start + prop.start(2), 1, self._f_punct)
+            self._values(piece, start, skip=prop.end())
+        else:
+            self.setFormat(start, len(piece), self._f_selector)
+            for pattern, fmt in (
+                (self._class_id, self._f_class),
+                (self._pseudo, self._f_pseudo),
+                (self._attribute, self._f_value),
+            ):
+                for match in pattern.finditer(piece):
+                    self.setFormat(start + match.start(), len(match.group()), fmt)
+
+    def _values(self, piece: str, start: int, *, skip: int) -> None:
+        for pattern, fmt in (
+            (self._word, self._f_value),
+            (self._function, self._f_function),
+            (self._number, self._f_number),
+            (self._hex, self._f_number),
+            (self._string, self._f_value),
+            (self._important, self._f_keyword),
+        ):
+            for match in pattern.finditer(piece, skip):
+                self.setFormat(start + match.start(), len(match.group()), fmt)
+
+
 class MarkdownHighlighter(_StatefulHighlighter):
     _FENCE_STATE = 1
     _rules = (
@@ -375,6 +494,7 @@ def attach_highlighter(edit: QPlainTextEdit, name: str) -> QSyntaxHighlighter | 
         "html": MarkupHighlighter,
         "xml": MarkupHighlighter,
         "markdown": MarkdownHighlighter,
+        "css": CssHighlighter,
     }[kind]
     return cls(document)
 
