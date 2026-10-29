@@ -1996,6 +1996,41 @@ def test_a_video_shows_at_100_percent_and_drags_like_a_photo() -> None:
     moved = QPoint(stage.horizontalScrollBar().value(), stage.verticalScrollBar().value())
     assert moved - start == QPoint(40, 30)
     assert stage.actual  # a drag is no click
+
+    # As on a real screen: the pointer has one place on screen, and its place
+    # in the video shifts as the video moves under it. Every step of a slow
+    # drag moves the picture the same way, never back (that was the jitter).
+    def screen_mouse(kind, glob: QPoint) -> None:  # noqa: ANN001
+        local = QPointF(picture.mapFromGlobal(glob))
+        held = (
+            Qt.MouseButton.NoButton
+            if kind == QMouseEvent.Type.MouseButtonRelease
+            else (Qt.MouseButton.LeftButton)
+        )
+        event = QMouseEvent(
+            kind,
+            local,
+            QPointF(glob),
+            Qt.MouseButton.LeftButton,
+            held,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(picture, event)
+        app.processEvents()
+
+    def scrolled() -> QPoint:
+        return QPoint(stage.horizontalScrollBar().value(), stage.verticalScrollBar().value())
+
+    origin = stage.viewport().mapToGlobal(QPoint(200, 150))
+    begin = scrolled()
+    screen_mouse(QMouseEvent.Type.MouseButtonPress, origin)
+    steps = []
+    for i in range(1, 9):  # 8 steps of 5 points to the left and 3 up
+        screen_mouse(QMouseEvent.Type.MouseMove, origin - QPoint(5 * i, 3 * i))
+        steps.append(scrolled() - begin)
+    screen_mouse(QMouseEvent.Type.MouseButtonRelease, origin - QPoint(40, 24))
+    assert steps == [QPoint(5 * i, 3 * i) for i in range(1, 9)]
+    assert stage.actual
     stage.toggle()  # the 100% button
     assert not stage.actual and picture.width() <= stage.viewport().width()
     widget._zx_cleanup()

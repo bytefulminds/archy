@@ -82,7 +82,8 @@ class _VideoStage(QScrollArea):
         self._video = video
         self._native = QSize()
         self._actual = False
-        self._press: QPoint | None = None
+        self._press: QPoint | None = None  # where the button went down, in the video
+        self._press_global = QPoint()  # the same point on screen
         self._scroll_at_press = QPoint()
         self.setWidget(video)
         self.setWidgetResizable(True)
@@ -141,6 +142,22 @@ class _VideoStage(QScrollArea):
         else:
             self._video.setCursor(Qt.CursorShape.ArrowCursor)
 
+    def _scroll_to(self, target: QPoint) -> None:
+        """Both scroll bars at once: the video moves in one step, not first
+        sideways and then up or down (two moves and two repaints per mouse
+        move)."""
+        horizontal, vertical = self.horizontalScrollBar(), self.verticalScrollBar()
+        x = max(horizontal.minimum(), min(target.x(), horizontal.maximum()))
+        y = max(vertical.minimum(), min(target.y(), vertical.maximum()))
+        if x == horizontal.value() and y == vertical.value():
+            return
+        self.setUpdatesEnabled(False)
+        try:
+            horizontal.setValue(x)
+            vertical.setValue(y)
+        finally:
+            self.setUpdatesEnabled(True)
+
     # ------------------------------------------------------------- events
     def resizeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
         super().resizeEvent(event)
@@ -155,6 +172,7 @@ class _VideoStage(QScrollArea):
         kind = event.type()
         if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
             self._press = event.position().toPoint()
+            self._press_global = event.globalPosition().toPoint()
             self._scroll_at_press = QPoint(
                 self.horizontalScrollBar().value(), self.verticalScrollBar().value()
             )
@@ -163,18 +181,18 @@ class _VideoStage(QScrollArea):
             return True
         if kind == QEvent.Type.MouseMove and self._press is not None:
             if self._actual:
-                # The video moves with the pointer, so measure in the viewport.
-                moved = self._video.mapTo(self.viewport(), event.position().toPoint())
-                start = self._video.mapTo(self.viewport(), self._press)
-                delta = moved - start
-                self.horizontalScrollBar().setValue(self._scroll_at_press.x() - delta.x())
-                self.verticalScrollBar().setValue(self._scroll_at_press.y() - delta.y())
+                # Measured on screen: the video moves under the pointer while it
+                # is dragged, so a position in the video (or one mapped through
+                # where the video is now) shifts with every step and the picture
+                # jitters back and forth.
+                delta = event.globalPosition().toPoint() - self._press_global
+                self._scroll_to(self._scroll_at_press - delta)
             return True
         if kind == QEvent.Type.MouseButtonRelease and self._press is not None:
             press, self._press = self._press, None
             scrolled = QPoint(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
             dragged = (scrolled - self._scroll_at_press).manhattanLength()
-            moved = (event.position().toPoint() - press).manhattanLength()
+            moved = (event.globalPosition().toPoint() - self._press_global).manhattanLength()
             if dragged <= _CLICK_SLOP and moved <= _CLICK_SLOP:
                 self.toggle(press)
             else:
