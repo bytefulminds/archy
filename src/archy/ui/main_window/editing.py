@@ -352,16 +352,9 @@ class EditingMixin:
             self._add_paths(paths)
             event.acceptProposedAction()
 
-    def _reload_preserving_location(self, select_path: str | None) -> None:
-        if self._backend is None:
-            return
-        try:
-            entries = self._backend.list_effective_entries()
-        except ArchiveError as exc:
-            soft_dialog.message(self, tr("edit.reload_failed"), str(exc))
-            return
-
-        self._thumbs.clear()
+    def _rebuild_nav(self, entries: list) -> None:
+        """A new tree from ``entries``, with the folder path shown kept as far
+        as its folders still exist."""
         root = build_tree(entries)
         names = [n.name for n in self._nav[1:]]
         self._nav = [root]
@@ -373,6 +366,18 @@ class EditingMixin:
                 current = child
             else:
                 break
+
+    def _reload_preserving_location(self, select_path: str | None) -> None:
+        if self._backend is None:
+            return
+        try:
+            entries = self._backend.list_effective_entries()
+        except ArchiveError as exc:
+            soft_dialog.message(self, tr("edit.reload_failed"), str(exc))
+            return
+
+        self._thumbs.clear()
+        self._rebuild_nav(entries)
         self._refresh_folder()
         self._update_archive_notice()  # a save can change how the archive is stored
         if select_path is not None:

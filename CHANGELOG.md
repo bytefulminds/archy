@@ -15,6 +15,12 @@ next release.
 - **Videos at 100%.** Click a video (or the magnifier under it) to see it at
   its full size, drag it around with the hand, and click again to fit it to
   the pane, like a photo.
+- **Frame grabs from a video.** The camera button under a video saves the
+  frame on screen as a PNG at the video's full resolution, next to the video:
+  `clip.mp4` gives `clip_framegrab_1.png`, then `_2` and so on. The grab is an
+  unsaved change until you save the archive, and the video keeps playing
+  where it was. From an archive that cannot be changed (RAR, a locked or
+  nested archive) you pick a folder once and the grabs go there.
 - **Colours for CSS.** Stylesheets (.css, .scss, .less) get syntax colours:
   selectors, properties, values, numbers and colours, at-rules and comments.
 

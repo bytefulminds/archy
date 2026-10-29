@@ -451,6 +451,14 @@
     "update.latest": "You have the latest version of Archy ({current}).",
     "update.failed": "Archy could not check for a new version: {reason}",
     "preview.video_actual": "Show at 100% (or click the video)",
-    "preview.video_fit": "Fit to the pane (or click the video)"
+    "preview.video_fit": "Fit to the pane (or click the video)",
+    "preview.video_grab": "Grab this frame as a PNG",
+    "grab.title": "Frame grab",
+    "grab.added": "Frame added as {name}. Save the archive to keep it.",
+    "grab.saved_to": "Frame saved as {path}",
+    "grab.choose_folder": "Folder for frame grabs (this archive cannot be changed)",
+    "grab.failed": "The frame could not be saved: {error}",
+    "grab.encode_failed": "the picture could not be made",
+    "grab.no_frame": "No frame to grab yet: play the video or step to a frame first."
   }
 }

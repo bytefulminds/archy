@@ -16,11 +16,14 @@ translated (English and Dutch bundled, see "Translations" below).
 
 Browsing and previewing **never write to disk**. An entry's bytes are
 decompressed straight into memory and shown from there. Disk is written in only
-two places, both explicit and obvious:
+three places, all explicit and obvious:
 
 1. **Extraction** - the user asks to extract entries to a folder.
 2. **Saving an edited archive** - rewrites the archive file itself via a temp
    file plus an atomic replace.
+3. **A frame grab from a read-only archive** - a PNG in a folder the user
+   picked (from a writable archive the grab is staged in memory and saved with
+   the archive).
 
 If you are about to write a temporary file to preview or browse something, stop:
 that breaks the core promise. The one sanctioned exception is the optional
@@ -108,7 +111,11 @@ third-party components with their licenses, and the notices text built from
   one file does import Qt - it is the bridge into the UI. A video sits in a
   `_VideoStage` (a QScrollArea around the QVideoWidget): fitted, or at its
   decoded size (QVideoSink.videoSize) with hand-drag panning; a click toggles,
-  the wheel goes to the container for frame steps.
+  the wheel goes to the container for frame steps. Its camera button emits
+  `_VideoContainer.frame_grabbed` with the sink's current frame (a QImage at
+  the decoded size, or None before the first frame).
+- `frame_grab.py` - Qt-free naming of frame grabs (`clip_framegrab_<n>.png`,
+  the number after the highest already in the folder).
 - `text_decode.py` - decode bytes to text with charset fallback.
 - `text_view.py` - the text preview: syntax colours (JSON, YAML, TOML, CSS,
   HTML/XML, Markdown; VS Code's dark colours) and rainbow CSV through
@@ -516,6 +523,13 @@ inherits from. This keeps each area easy to find and read without a
 - `selection.py` (`SelectionMixin`) - selection state and double-click handling.
 - `search.py` (`SearchMixin`) - in-folder and whole-archive search.
 - `editing.py` (`EditingMixin`) - add / delete / rename and drag-drop.
+- `frame_grab.py` (`FrameGrabMixin`) - frame grabs from the video preview,
+  encoded to PNG in memory. A writable archive gets the grab staged next to
+  the video (`write_bytes`); the list is then updated with `_preview_frozen`
+  set, so the preview is not rebuilt and no new folder context starts
+  (`begin_folder` would drop the buffer or temp blob the video plays from).
+  Otherwise the grab goes to a folder the user picks once per session,
+  opened with `"xb"` so it never replaces a file.
 - `locking.py` (`LockMixin`) - the edit lock (tooltip, unlock dialog) and saving
   (on `ui/save_worker.py` with progress and cancel when the backend has a
   `save_plan()`, as zip and 7z do).

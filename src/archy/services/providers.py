@@ -29,7 +29,13 @@ class _VideoContainer(QWidget):
     it: Space toggles play/pause, and while paused the mouse wheel steps
     frame-by-frame (up = forward, down = back). The builder wires the two
     callbacks below; the mouse wheel works whenever the pointer is over the
-    video, focus or not."""
+    video, focus or not.
+
+    ``frame_grabbed`` carries the frame on screen (a QImage at the video's own
+    resolution) when the user grabs it, or None when no frame is shown yet;
+    the window decides where it goes."""
+
+    frame_grabbed = Signal(object)
 
     def __init__(self) -> None:
         super().__init__()
@@ -669,6 +675,28 @@ def _build_video(
             zoom_button.setToolTip(tr("preview.video_fit" if actual else "preview.video_actual"))
 
         stage.mode_changed.connect(on_mode)
+
+    grab_button = None
+    if not audio_only:
+        grab_button = _vbtn("camera")
+        grab_button.setToolTip(tr("preview.video_grab"))
+
+        def grab_frame() -> None:
+            # The frame the sink holds is the one on screen, playing or paused,
+            # at the video's own resolution (not the size it is shown at).
+            # Before the first play (or after the end) there is none: then
+            # None goes out, so the window can say what to do.
+            image = None
+            with contextlib.suppress(Exception):
+                frame = video.videoSink().videoFrame()
+                if frame.isValid():
+                    image = frame.toImage()
+            if image is not None and image.isNull():
+                image = None
+            container.frame_grabbed.emit(image)
+
+        grab_button.clicked.connect(grab_frame)
+        container._zx_grab = grab_frame  # type: ignore[attr-defined]
     position = _ClickSlider(Qt.Orientation.Horizontal, container)
     position.setObjectName("videoSeek")
     time_label = QLabel("0:00 / 0:00", container)
@@ -786,6 +814,8 @@ def _build_video(
     controls.addWidget(fwd_button)
     controls.addWidget(position, stretch=1)
     controls.addWidget(time_label)
+    if grab_button is not None:
+        controls.addWidget(grab_button)
     if zoom_button is not None:
         controls.addWidget(zoom_button)
 

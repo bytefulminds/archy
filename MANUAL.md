@@ -131,10 +131,16 @@ again. **Space** pauses and continues, the arrow keys go back and forward,
 the seek bar or click on it, and step frame by frame with the scroll wheel
 while paused. Like a photo, a video is fitted to the pane: click it (or the
 magnifier under it) to see it at 100%, drag it around with the hand, and click
-again to fit it back. In a 7z made with *Store* a video starts at once and is
-read while it plays, however large it is, and the thumbnails of all videos in
-a folder are made without scrolling to them. Thumbnails of portrait phone
-videos stand upright.
+again to fit it back. The camera button grabs the frame on screen as a PNG at
+the video's full resolution (play the video or step to a frame first). It is
+added next to the video as `clip_framegrab_1.png`, then `_2` and so on, and
+kept when you save the archive; the video stays where it was. An archive that
+cannot be changed (RAR, a locked or nested archive) asks once for a folder,
+and the grabs of that session go there, never replacing a file.
+
+In a 7z made with *Store* a video starts at once and is read while it plays,
+however large it is, and the thumbnails of all videos in a folder are made
+without scrolling to them. Thumbnails of portrait phone videos stand upright.
 
 **Music.** MP3, FLAC, WAV, M4A/AAC, Ogg, Opus, WMA and AIFF play in the
 preview with the same controls as a video, showing the cover art, title and
@@ -225,8 +231,8 @@ be cancelled. A larger one stays locked, because a save would take hours.
 
 ## Privacy and temporary files
 
-Archy only writes to disk when you ask it to: when you extract, and when you
-save an edited archive. Everything else stays in memory.
+Archy only writes to disk when you ask it to: when you extract, when you
+save an edited archive, and when you grab a video frame into a folder. Everything else stays in memory.
 
 **Update check.** The one thing Archy asks the internet is whether there is a
 newer version, and only when you allow it: the first time it starts, Archy

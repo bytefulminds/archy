@@ -43,6 +43,16 @@ class SelectionMixin:
 
     def _on_selection_changed(self, selected: QItemSelection, _deselected: QItemSelection) -> None:
         self._stage_editor()  # keep any unsaved text edits before switching files
+        if self._preview_frozen:
+            # The list is rebuilt under a preview that stays (a frame grab):
+            # the same file is selected again, so only the status follows.
+            self._update_edit_actions()
+            current = self._selection.currentIndex()
+            node = self._node_at(current) if current.isValid() else None
+            if node is not None:
+                self._status_selection.setText(tr("status.selected_one", name=node.name))
+                self._info_button.setEnabled(not node.is_dir)
+            return
         self._req_id += 1  # cancel any in-flight preview read
         self._update_edit_actions()
 

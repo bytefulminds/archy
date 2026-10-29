@@ -451,6 +451,14 @@
     "update.latest": "Je hebt de nieuwste versie van Archy ({current}).",
     "update.failed": "Archy kon niet controleren op een nieuwe versie: {reason}",
     "preview.video_actual": "Op 100% tonen (of klik op de video)",
-    "preview.video_fit": "Passend in het venster (of klik op de video)"
+    "preview.video_fit": "Passend in het venster (of klik op de video)",
+    "preview.video_grab": "Dit frame vastleggen als PNG",
+    "grab.title": "Framegrab",
+    "grab.added": "Frame toegevoegd als {name}. Sla het archief op om het te bewaren.",
+    "grab.saved_to": "Frame opgeslagen als {path}",
+    "grab.choose_folder": "Map voor framegrabs (dit archief kan niet worden aangepast)",
+    "grab.failed": "Het frame kon niet worden opgeslagen: {error}",
+    "grab.encode_failed": "de afbeelding kon niet worden gemaakt",
+    "grab.no_frame": "Nog geen frame om vast te leggen: speel de video eerst af of stap naar een frame."
   }
 }

@@ -37,6 +37,7 @@ from archy.ui.main_window.chrome import (
 from archy.ui.main_window.editing import EditingMixin
 from archy.ui.main_window.extract import ExtractMixin
 from archy.ui.main_window.file_panel import FilePanelMixin
+from archy.ui.main_window.frame_grab import FrameGrabMixin
 from archy.ui.main_window.header import HeaderMixin
 from archy.ui.main_window.locking import LockMixin
 from archy.ui.main_window.navigation import MouseNavFilter, NavigationMixin
@@ -68,6 +69,7 @@ class MainWindow(
     SearchMixin,
     LockMixin,
     EditingMixin,
+    FrameGrabMixin,
     ExtractMixin,
     SettingsMixin,
     UpdatesMixin,
@@ -80,8 +82,9 @@ class MainWindow(
 
     The window's methods live in topic mixins (one file per concern: header,
     sidebar, file panel, preview, actions, opening, navigation, selection,
-    search, lock and save, editing, extract, settings, window frame). This class only wires them
-    together in ``__init__``; each mixin holds the methods for its concern.
+    search, lock and save, editing, frame grabs, extract, settings, window
+    frame). This class only wires them together in ``__init__``; each mixin
+    holds the methods for its concern.
 
     Navigation is folder-based (like 7-Zip): double-click a folder to enter, the
     breadcrumb or Backspace to go back. Single-clicking a file previews it. Text
@@ -130,6 +133,10 @@ class MainWindow(
         self._editor: QPlainTextEdit | None = None
         self._editing_node: TreeNode | None = None
         self._edit_encoding = "utf-8"
+        # True while the list is rebuilt under a preview that must stay as it
+        # is (a frame grab, see frame_grab.py).
+        self._preview_frozen = False
+        self._grab_dir = None  # where grabs from a read-only archive go
 
         # Off-thread preview loading. Each selection bumps _req_id; results with
         # a stale id are ignored.

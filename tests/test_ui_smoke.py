@@ -2000,3 +2000,131 @@ def test_a_video_shows_at_100_percent_and_drags_like_a_photo() -> None:
     assert not stage.actual and picture.width() <= stage.viewport().width()
     widget._zx_cleanup()
     widget.close()
+
+
+def _shown_video(window, timeout: float = 15.0):  # noqa: ANN001, ANN202
+    """The video preview, played until it shows a frame and paused there."""
+    import time
+
+    from PySide6.QtMultimedia import QMediaPlayer
+    from PySide6.QtWidgets import QApplication
+
+    def wait(ready) -> None:  # noqa: ANN001
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and not ready():
+            QApplication.processEvents()
+            time.sleep(0.01)
+        assert ready()
+
+    def shown():  # noqa: ANN202
+        item = window._preview_layout.itemAt(0)
+        widget = item.widget() if item is not None else None
+        return widget if hasattr(widget, "_video_stage") else None
+
+    wait(lambda: shown() is not None)
+    widget = shown()
+    sink = widget._video_stage.widget().videoSink()
+    assert widget._zx_grab() is None and not sink.videoFrame().isValid()  # nothing yet
+    widget._zx_toggle()  # play
+    wait(lambda: sink.videoFrame().isValid())
+    widget._zx_toggle()  # pause, on that frame
+    state = QMediaPlayer.PlaybackState.PausedState
+    wait(lambda: widget._video_player.playbackState() == state)
+    return widget
+
+
+@pytest.mark.parametrize("kind", ["zip", "7z"])
+def test_a_frame_grab_goes_next_to_the_video(tmp_path, kind) -> None:  # noqa: ANN001
+    # clip.mp4 -> clip_framegrab_1.png, then _2, in the video's folder, as
+    # unsaved changes; the video stays as it is (same player, not reloaded).
+    import zipfile
+
+    av = pytest.importorskip("av")
+    py7zr = pytest.importorskip("py7zr")
+    from PySide6.QtGui import QImage
+
+    from archy.ui.main_window import MainWindow
+
+    clip = tmp_path / "clip.mp4"
+    _write_tiny_video(av, clip)
+    archive = tmp_path / f"t.{kind}"
+    if kind == "zip":
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.write(clip, "films/clip.mp4")
+            zf.writestr("films/clip_framegrab_4.png", b"an older grab")
+    else:
+        with py7zr.SevenZipFile(archive, "w") as z:
+            z.write(clip, "films/clip.mp4")
+    app = _app()
+    window = MainWindow()
+    window.show()
+    _open(window, archive)
+    window._enter_folder(window._nav[0].children["films"])
+    window._select_path("films/clip.mp4")
+    video = _shown_video(window)
+    player = video._video_player
+    video._zx_grab()
+    video._zx_grab()
+    app.processEvents()
+    first = 5 if kind == "zip" else 1
+    names = {e.path for e in window._backend.list_effective_entries()}
+    assert {f"films/clip_framegrab_{first}.png", f"films/clip_framegrab_{first + 1}.png"} <= names
+    assert window._preview_layout.itemAt(0).widget() is video  # still the same preview
+    assert video._video_player is player
+    assert window._save_action.isEnabled()  # an unsaved change
+    shown = {window._model.node_for_row(r).name for r in range(window._model.rowCount())}
+    assert f"clip_framegrab_{first + 1}.png" in shown
+    current = window._node_at(window._selection.currentIndex())
+    assert current is not None and current.path == "films/clip.mp4"
+    window.save_archive(blocking=True)
+    app.processEvents()
+    entry = next(
+        e for e in window._backend.list_entries() if e.path == f"films/clip_framegrab_{first}.png"
+    )
+    image = QImage.fromData(window._backend.read_bytes(entry))
+    assert (image.width(), image.height()) == (64, 48)
+    window.close()  # the save already replaced the preview (and released the video)
+
+
+def test_a_frame_grab_from_a_read_only_archive_goes_to_a_folder(tmp_path, monkeypatch) -> None:  # noqa: ANN001
+    # An archive that cannot be changed: the folder is asked once, the grabs
+    # are numbered after what is already there and never replace a file.
+    import zipfile
+
+    av = pytest.importorskip("av")
+    from PySide6.QtWidgets import QFileDialog
+
+    from archy.ui.main_window import MainWindow
+
+    clip = tmp_path / "clip.mp4"
+    _write_tiny_video(av, clip)
+    archive = tmp_path / "t.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.write(clip, "clip.mp4")
+    out = tmp_path / "grabs"
+    out.mkdir()
+    (out / "clip_framegrab_1.png").write_bytes(b"keep me")
+    asked = []
+    monkeypatch.setattr(
+        QFileDialog, "getExistingDirectory", lambda *a, **k: asked.append(1) or str(out)
+    )
+    app = _app()
+    window = MainWindow()
+    window.show()
+    _open(window, archive)
+    monkeypatch.setattr(window, "_can_edit", lambda: False)
+    window._select_path("clip.mp4")
+    video = _shown_video(window)
+    video._zx_grab()
+    video._zx_grab()
+    app.processEvents()
+    assert asked == [1]
+    assert sorted(p.name for p in out.iterdir()) == [
+        "clip_framegrab_1.png",
+        "clip_framegrab_2.png",
+        "clip_framegrab_3.png",
+    ]
+    assert (out / "clip_framegrab_1.png").read_bytes() == b"keep me"
+    assert (out / "clip_framegrab_2.png").read_bytes().startswith(b"\x89PNG")
+    assert not window._backend.has_unsaved_changes
+    window.close()

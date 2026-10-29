@@ -365,6 +365,8 @@ class PreviewMixin:
         self._show_stage_overlay(has_image)
 
     def _show_placeholder(self, text: str) -> None:
+        if self._preview_frozen:
+            return  # the list is updated under a preview that stays (frame grab)
         self._clear_editor()
         self._set_fullscreenable(False)
         self._set_nav_enabled(False)
@@ -745,10 +747,9 @@ class PreviewMixin:
         self._set_fullscreenable(kind in _MEDIA_KINDS)
         self._set_nav_enabled(True)
         device = ReaderDevice(stream, stream.size)
-        self._set_preview_widget(
-            build_preview_widget_from_device(node.name, device),
-            full_bleed=kind is PreviewKind.PDF,
-        )
+        widget = build_preview_widget_from_device(node.name, device)
+        self._set_preview_widget(widget, full_bleed=kind is PreviewKind.PDF)
+        self._bind_frame_grab(widget, node)
         self._temp.clear_preview()  # a previously spilled preview is no longer shown
         return True
 
@@ -887,6 +888,7 @@ class PreviewMixin:
             with describing(node.path):  # a Qt warning then names the file
                 widget = build_preview_widget(node.name, data)
             self._set_preview_widget(widget, full_bleed=full_bleed)
+            self._bind_frame_grab(widget, node)
             if self._req_kind is PreviewKind.IMAGE and not hasattr(widget, "_zx_image_view"):
                 self._slideshow_skip_failed(node)
         # This in-memory preview replaces any previously spilled one; drop its
@@ -907,9 +909,9 @@ class PreviewMixin:
         self._set_fullscreenable(self._req_kind in _MEDIA_KINDS)
         self._set_nav_enabled(True)
         device = EncryptedBlobDevice(self._temp.store, blob)
-        self._set_preview_widget(
-            build_preview_widget_from_device(node.name, device), full_bleed=full_bleed
-        )
+        widget = build_preview_widget_from_device(node.name, device)
+        self._set_preview_widget(widget, full_bleed=full_bleed)
+        self._bind_frame_grab(widget, node)
         # Make it visible where this preview comes from. Stays until the next
         # selection (which resets the status in _preview_node).
         self._set_status(tr("status.shown_from_temp"))
