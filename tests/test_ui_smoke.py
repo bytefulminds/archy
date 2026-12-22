@@ -1839,11 +1839,9 @@ def test_mouse_back_works_anywhere_in_the_window(tmp_path) -> None:  # noqa: ANN
 
 def test_a_long_path_folds_into_clickable_dots(tmp_path) -> None:  # noqa: ANN001
     # The folders between the archive and the current one become "…" (the
-    # name in the tooltip, still clickable) before the Close button loses
-    # its text; a wide window shows the whole path again.
+    # name in the tooltip, still clickable) so the path fits the toolbar; a
+    # wide window shows the whole path again.
     import zipfile
-
-    from PySide6.QtCore import Qt
 
     from archy.ui.main_window import MainWindow
 
@@ -1853,13 +1851,11 @@ def test_a_long_path_folds_into_clickable_dots(tmp_path) -> None:  # noqa: ANN00
         z.writestr("/".join(deep) + "/x.txt", "x")
     app = _app()
     window = MainWindow()
-    window.resize(1300, 650)
+    window.resize(1300, 650)  # the path is in the toolbar: a narrowish window
     window.show()
     _open(window, archive)
     for name in deep:
         window._enter_folder(window._nav[-1].children[name])
-    sizes = window._splitter.sizes()
-    window._splitter.setSizes([sizes[0], 640, sum(sizes) - sizes[0] - 640])
     for _ in range(5):
         app.processEvents()
 
@@ -1871,9 +1867,8 @@ def test_a_long_path_folds_into_clickable_dots(tmp_path) -> None:  # noqa: ANN00
     shown = crumbs()
     assert shown[0] == "Test.zip" and shown[-1] == "Nog een map"
     assert "…" in shown, shown
-    close = window._crumb_close
-    assert close.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-    assert close.width() >= close.sizeHint().width()  # "Close" stays readable
+    extract = window._extract_button
+    assert extract.width() >= extract.sizeHint().width()  # the toolbar stays readable
     dots = next(b for b, _name in window._crumbs_middle if b.text() == "…")
     assert dots.toolTip() in deep
     target = deep.index(dots.toolTip())
@@ -1881,7 +1876,6 @@ def test_a_long_path_folds_into_clickable_dots(tmp_path) -> None:  # noqa: ANN00
     assert [n.name for n in window._nav[1:]] == deep[: target + 1]
 
     window.resize(1900, 650)
-    window._splitter.setSizes([sizes[0], 1400, 300])
     for name in deep[target + 1 :]:
         window._enter_folder(window._nav[-1].children[name])
     for _ in range(5):
@@ -2184,4 +2178,52 @@ def test_a_frame_grab_from_a_read_only_archive_goes_to_a_folder(tmp_path, monkey
     assert (out / "clip_framegrab_1.png").read_bytes() == b"keep me"
     assert (out / "clip_framegrab_2.png").read_bytes().startswith(b"\x89PNG")
     assert not window._backend.has_unsaved_changes
+    window.close()
+
+
+def test_the_toolbar_follows_the_selection_and_the_panels(tmp_path) -> None:  # noqa: ANN001
+    # Extract says what it extracts; the sidebar and preview toggle; the
+    # tile slider picks the thumbnail size; the archive becomes recent.
+    import zipfile
+
+    from PySide6.QtCore import QItemSelectionModel
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "Toolbar.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        for name in ("a.txt", "b.txt", "c.txt"):
+            z.writestr(name, name)
+    app = _app()
+    window = MainWindow()
+    window.resize(1400, 800)
+    window.show()
+    _open(window, archive)
+    assert window._extract_button.text() == "Extract all"
+    flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+    window._selection.select(window._proxy.index(0, 0), flags)
+    app.processEvents()
+    assert window._extract_button.text() == "Extract"
+    window._selection.select(window._proxy.index(1, 0), flags)
+    app.processEvents()
+    assert window._extract_button.text() == "Extract 2 items"
+
+    window.toggle_sidebar()
+    window.toggle_preview()
+    assert not window._sidebar.isVisible() and not window._preview_panel.isVisible()
+    window.toggle_sidebar()
+    window.toggle_preview()
+    assert window._sidebar.isVisible() and window._preview_panel.isVisible()
+
+    window._switch_view(2)
+    window._tile_slider.setValue(1)
+    assert window._views.currentIndex() == 3
+    assert window._view_group.checkedId() == 2
+    window._switch_view(0)
+    assert not window._tile_size.isVisible()
+
+    assert str(archive) in window._settings.recent_archives
+    window.close_archive()
+    app.processEvents()
+    assert window._recent_list.count() >= 1  # listed again once closed
     window.close()

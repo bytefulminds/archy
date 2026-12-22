@@ -9,14 +9,13 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QButtonGroup,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QListView,
     QMenu,
-    QSizePolicy,
+    QSlider,
     QStackedWidget,
     QTableView,
     QToolButton,
@@ -32,19 +31,7 @@ from archy.ui.archive_model import NAME_TIME_COLUMN
 from archy.ui.grid_delegate import GridDelegate, TileGridView
 from archy.ui.main_window.constants import FOOTER_HEIGHT
 from archy.ui.settings import view_labels
-
-
-class _ListToolbar(QFrame):
-    """The bar above the file list; tells the window when its width changes,
-    so the view switch can drop its labels when they no longer fit."""
-
-    def __init__(self, on_resize) -> None:  # noqa: ANN001
-        super().__init__()
-        self._on_resize = on_resize
-
-    def resizeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
-        super().resizeEvent(event)
-        self._on_resize()
+from archy.ui.widgets import IconLabel
 
 
 class FilePanelMixin:
@@ -62,15 +49,8 @@ class FilePanelMixin:
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
 
-        self._breadcrumb = QFrame()
-        self._breadcrumb.setObjectName("breadcrumb")
-        self._breadcrumb_layout = QHBoxLayout(self._breadcrumb)
-        self._breadcrumb_layout.setContentsMargins(12, 0, 12, 0)
-        self._breadcrumb_layout.setSpacing(6)
-        col.addWidget(self._breadcrumb)
-
+        # The path, the views and sorting live in the toolbar (header.py).
         col.addWidget(self._build_archive_notice())
-        col.addWidget(self._build_list_toolbar())
 
         self._views = QStackedWidget()
         self._table = self._build_table()
@@ -83,7 +63,7 @@ class FilePanelMixin:
                 lambda pos, v=view: self._show_context_menu(v, pos)
             )
             self._views.addWidget(view)
-        self._views.setCurrentIndex(3)
+        self._views.setCurrentIndex(2)
         col.addWidget(self._views, stretch=1)
         col.addWidget(self._build_status_strip())
         return panel
@@ -141,8 +121,10 @@ class FilePanelMixin:
         bar.setObjectName("panelStatus")
         bar.setFixedHeight(FOOTER_HEIGHT)
         row = QHBoxLayout(bar)
-        row.setContentsMargins(14, 0, 12, 0)
+        row.setContentsMargins(8, 0, 12, 0)
         row.setSpacing(8)
+        # Brings the selection back into view; left of what it acts on.
+        row.addWidget(self._build_locate_button())
         self._status_selection = QLabel(tr("status.no_selection"))
         self._status_items = QLabel(tr("count.items", count=0))
         self._status_size = QLabel("0 B")
@@ -160,96 +142,39 @@ class FilePanelMixin:
         self._status_msg.setObjectName("statusMessage")
         row.addWidget(self._status_msg)
         self._status_row = row  # progress widgets are appended here
+        row.addWidget(self._build_tile_size())
+        # Not shown any more (the status bar counts the items); kept so the
+        # folder text can still be read, for instance by tests.
+        self._folder_hint = QLabel("")
+        self._folder_hint.hide()
         return bar
+
+    def _build_tile_size(self) -> QWidget:
+        """The size of the thumbnails (small or large), at the right of the
+        status bar and only in the thumbnail view, like the Finder."""
+        box = QWidget()
+        box.setObjectName("tileSize")
+        layout = QHBoxLayout(box)
+        layout.setContentsMargins(6, 0, 0, 0)
+        layout.setSpacing(6)
+        small = IconLabel("apps", 12, theme.TEXT_SECONDARY)
+        large = IconLabel("apps", 16, theme.TEXT_SECONDARY)
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setObjectName("tileSlider")
+        slider.setRange(0, 1)
+        slider.setPageStep(1)
+        slider.setFixedWidth(64)
+        slider.setToolTip(tr("toolbar.tile_size"))
+        slider.valueChanged.connect(lambda value: self._switch_view(2 + value))
+        layout.addWidget(small)
+        layout.addWidget(slider)
+        layout.addWidget(large)
+        self._tile_slider = slider
+        self._tile_size = box
+        return box
 
     def _set_status(self, text: str) -> None:
         self._status_msg.setText(text)
-
-    def _build_list_toolbar(self) -> QWidget:
-        bar = _ListToolbar(self._fit_view_switch)
-        bar.setObjectName("listToolbar")
-        row = QHBoxLayout(bar)
-        row.setContentsMargins(14, 0, 10, 0)
-        row.setSpacing(8)
-
-        # On its own at the far left: it acts on the list, not on how it looks.
-        row.addWidget(self._build_locate_button())
-        row.addSpacing(4)
-
-        self._folder_hint = QLabel("")
-        self._folder_hint.setObjectName("folderHint")
-        self._folder_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        row.addWidget(self._folder_hint)
-        row.addStretch(1)
-        row.addWidget(self._build_sort_button())
-
-        switch = QFrame()
-        switch.setObjectName("viewSwitch")
-        switch.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        sl = QHBoxLayout(switch)
-        sl.setContentsMargins(3, 3, 3, 3)
-        sl.setSpacing(2)
-        self._view_group = QButtonGroup(self)
-        self._view_group.setExclusive(True)
-        specs = (
-            ("view_list", 0),
-            ("view_headline", 1),
-            ("apps", 2),
-            ("grid_view", 3),
-        )
-        labels = view_labels()
-        for icon_name, index in specs:
-            label = labels[index]
-            button = QToolButton()
-            button.setObjectName("viewButton")
-            button.setCheckable(True)
-            button.setAutoRaise(True)
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            button.setIcon(theme.toggle_icon(icon_name, 18, theme.TEXT_SECONDARY, theme.ACCENT_ON))
-            button.setIconSize(QSize(18, 18))
-            button.setText(label)
-            button.clicked.connect(lambda _c=False, i=index: self._switch_view(i))
-            self._view_group.addButton(button, index)
-            sl.addWidget(button)
-        self._view_group.button(3).setChecked(True)
-        row.addWidget(switch)
-        self._list_toolbar = bar
-        self._view_switch = switch
-        self._view_switch_full = 0  # width with labels, measured once shown
-        return bar
-
-    def _fit_view_switch(self) -> None:
-        """Labels on the view buttons when they fit, icons only (with the
-        label as tooltip) in a narrow window, instead of cut-off labels."""
-        bar = getattr(self, "_list_toolbar", None)
-        if bar is None:
-            return
-        buttons = self._view_group.buttons()
-        with_text = buttons[0].toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-        if with_text:
-            self._view_switch_full = self._view_switch.sizeHint().width()
-        if not self._view_switch_full:
-            return
-        margins = bar.layout().contentsMargins()
-        room = (
-            bar.width()
-            - margins.left()
-            - margins.right()
-            - self._sort_button.sizeHint().width()
-            - self._locate_button.sizeHint().width()
-            - 3 * bar.layout().spacing()
-            - 4
-        )
-        fits = self._view_switch_full <= room
-        if fits != with_text:
-            style = (
-                Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-                if fits
-                else Qt.ToolButtonStyle.ToolButtonIconOnly
-            )
-            for button in buttons:
-                button.setToolButtonStyle(style)
-                button.setToolTip("" if fits else button.text())
 
     # ------------------------------------------------------------- sorting
     # Every view shows the same sorted proxy, so one sort serves them all. The
@@ -465,6 +390,18 @@ class FilePanelMixin:
 
     def _switch_view(self, index: int) -> None:
         self._views.setCurrentIndex(index)
+        # The toolbar has one button for both thumbnail sizes; the slider in
+        # the status bar picks the size.
+        button = self._view_group.button(min(index, 2))
+        if button is not None and not button.isChecked():
+            button.setChecked(True)
+        slider = getattr(self, "_tile_slider", None)
+        if slider is not None:
+            if index >= 2 and slider.value() != index - 2:
+                slider.blockSignals(True)
+                slider.setValue(index - 2)
+                slider.blockSignals(False)
+            self._tile_size.setVisible(index >= 2)
         view_label = view_labels()[index]
         text = self._folder_hint.text()
         if "·" in text:

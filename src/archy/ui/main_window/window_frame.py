@@ -8,10 +8,11 @@ from PySide6.QtWidgets import (
 )
 
 from archy.i18n import tr
-from archy.ui import soft_dialog
+from archy.ui import mac_titlebar, soft_dialog
 from archy.ui.main_window.chrome import (
     ResizeGrip as _ResizeGrip,
 )
+from archy.ui.main_window.header import MAC
 
 
 class WindowFrameMixin:
@@ -22,6 +23,8 @@ class WindowFrameMixin:
 
     # ------------------------------------------------------------ window chrome
     def _build_resize_grips(self, host: QWidget) -> None:
+        if MAC:
+            return  # a real macOS window: the system resizes it
         edges = (
             Qt.Edge.TopEdge,
             Qt.Edge.BottomEdge,
@@ -61,17 +64,21 @@ class WindowFrameMixin:
             grip.show()
 
     def _apply_responsive(self) -> None:
-        # A frameless window can be dragged narrow; rather than crushing the file
-        # grid, drop the preview panel first, then the sidebar, so the files keep
-        # a usable width. They return automatically when the window widens again.
+        # The sidebar and the preview are shown when the toolbar buttons say so
+        # and the window is wide enough: a narrow window drops the preview
+        # first, then the sidebar, so the files keep a usable width. They come
+        # back by themselves when the window widens again.
         width = self.width()
         if hasattr(self, "_preview_panel"):
-            self._preview_panel.setVisible(width >= 940)
+            self._preview_panel.setVisible(self._preview_wanted and width >= 940)
         if hasattr(self, "_sidebar"):
-            self._sidebar.setVisible(width >= 720)
+            self._sidebar.setVisible(self._sidebar_wanted and width >= 720)
 
     def showEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
         super().showEvent(event)  # type: ignore[misc]
+        if MAC:
+            # The traffic lights centred in the toolbar (see mac_titlebar.py).
+            mac_titlebar.unify(int(self.winId()))
         # The native window exists now (Qt may make a new one, e.g. on macOS
         # when a web page first needs a GPU surface): the mouse's back and
         # forward buttons are filtered there, for the whole window.

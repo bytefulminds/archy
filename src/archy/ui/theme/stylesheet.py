@@ -63,82 +63,102 @@ _TEMPLATE = """
     /* ---- the window ---- */
     QFrame#windowRoot {{
         background: {WIN};
-        border: 1px solid {SEP};
-        border-radius: {_WINDOW_RADIUS}px;
+        border: {_ROOT_BORDER};
+        border-radius: {_MAIN_RADIUS}px;
     }}
+    /* the toolbar, which is also the title bar */
     QFrame#windowHeader {{
         background: {WIN};
         border-bottom: 1px solid {SEP};
-        border-top-left-radius: {_WINDOW_RADIUS}px;
-        border-top-right-radius: {_WINDOW_RADIUS}px;
+        border-top-left-radius: {_MAIN_RADIUS}px;
+        border-top-right-radius: {_MAIN_RADIUS}px;
         min-height: 52px;
         max-height: 52px;
     }}
-    QLabel#brandMark {{ background: transparent; color: {ACCENT_TEXT}; font-weight: 700; }}
-    QLabel#brandName {{ font-weight: 600; font-size: 15px; }}
-    QLabel#archiveName {{ color: {TEXT_PRIMARY}; font-size: 13px; font-weight: 500; }}
+    QToolButton#toolbarIcon, QToolButton#navButton {{
+        background: transparent; border: none; border-radius: {_R}px;
+        padding: 0; min-width: 30px; max-width: 30px; min-height: 28px; max-height: 28px;
+    }}
+    QToolButton#toolbarIcon:hover, QToolButton#navButton:hover {{ background: {HOVER}; }}
+    QToolButton#toolbarIcon:pressed, QToolButton#navButton:pressed {{
+        background: {HOVER_STRONG};
+    }}
+    QToolButton#toolbarIcon:checked {{ background: transparent; }}
+    QToolButton#toolbarIcon:checked:hover {{ background: {HOVER}; }}
+    QToolButton#toolbarIcon::menu-indicator {{ image: none; width: 0; }}
+    QToolButton#navButton {{ min-width: 26px; max-width: 26px; }}
+    QToolButton#toolbarButton {{
+        background: {RAISED}; color: {TEXT_PRIMARY};
+        border: 1px solid {BTN_BORDER}; border-radius: {_R}px;
+        padding: 0 10px; min-height: 26px; max-height: 26px;
+        font-size: 13px; font-weight: 500;
+    }}
+    QToolButton#toolbarButton:hover {{ background: {RAISED_HOVER}; }}
+    QToolButton#toolbarButton:pressed {{ background: {PRESSED}; }}
+    QToolButton#toolbarPrimary {{
+        background: {ACCENT}; color: {ACCENT_ON};
+        border: 1px solid transparent; border-radius: {_R}px;
+        padding: 0 12px; min-height: 26px; max-height: 26px;
+        font-size: 13px; font-weight: 500;
+    }}
+    QToolButton#toolbarPrimary:hover {{ background: {ACCENT_HOVER}; }}
+    QToolButton#toolbarPrimary:pressed {{ background: {ACCENT_PRESSED}; }}
+    QToolButton#toolbarPrimary:disabled {{
+        background: {RAISED}; color: {TEXT_DISABLED}; border-color: {BTN_BORDER};
+    }}
+    QLabel#editedTag {{ color: {TEXT_SECONDARY}; font-size: 12px; padding-left: 4px; }}
+    QLabel#crumbTitle {{ color: {TEXT_PRIMARY}; font-size: 13px; font-weight: 600; }}
     QFrame#headerSearch {{
         background: {WELL};
         border: 1px solid {BTN_BORDER};
         border-radius: {_R}px;
-        min-height: 28px;
-        max-height: 28px;
+        min-height: 26px;
+        max-height: 26px;
     }}
+    QToolButton#searchScope {{
+        background: transparent; border: none; border-radius: {_R}px; padding: 0 2px;
+        min-height: 22px; max-height: 22px;
+    }}
+    QToolButton#searchScope:hover {{ background: {HOVER}; }}
+    QToolButton#searchScope::menu-indicator {{ image: none; width: 0; }}
     QFrame#headerSearch:focus-within {{ border: 1px solid {ACCENT}; }}
     QLineEdit#searchField {{
         border: none; background: transparent; padding: 0; font-size: 13px;
     }}
     QLineEdit#searchField:focus {{ border: none; }}
-    QFrame#archiveChip {{
-        background: transparent;
-        border: none;
-        border-radius: {_R}px;
-        max-height: 28px;
-    }}
-    QToolButton#headerBtn {{
-        background: transparent;
-        color: {TEXT_SECONDARY};
-        border: none;
-        border-radius: {_R}px;
-        padding: 0 8px;
-        min-height: 28px;
-        max-height: 28px;
-        font-size: 13px;
-    }}
-    QToolButton#headerBtn:hover {{ background: {HOVER}; color: {TEXT_PRIMARY}; }}
-    QToolButton#headerBtn:pressed {{ background: {HOVER_STRONG}; }}
-    QToolButton#headerBtn:disabled {{ color: {TEXT_DISABLED}; }}
-    QToolButton#headerSave {{
-        background: {ACCENT};
-        color: {ACCENT_ON};
-        border: none;
-        border-radius: {_R}px;
-        padding: 0 12px;
-        min-height: 28px;
-        max-height: 28px;
-        font-size: 13px;
-        font-weight: 500;
-    }}
-    QToolButton#headerSave:hover {{ background: {ACCENT_HOVER}; }}
-    QToolButton#headerSave:pressed {{ background: {ACCENT_PRESSED}; }}
 
     /* window controls (min / max / close) */
     QToolButton#winCtl, QToolButton#winClose {{
-        background: transparent; border: none; border-radius: {_R}px;
+        background: transparent; border: none; border-radius: 0;
         padding: 0; margin: 0;
     }}
+    QToolButton#winClose {{ border-top-right-radius: {_MAIN_RADIUS}px; }}
     QToolButton#winCtl:hover {{ background: {HOVER_STRONG}; }}
     QToolButton#winClose:hover {{ background: #C42B1C; }}
 
     /* ---- sidebar ---- */
-    QFrame#archiveSidebar {{
-        background: {SIDEBAR};
-        border-right: 1px solid {SEP};
-    }}
+    QFrame#archiveSidebar {{ background: {SIDEBAR}; border: none; }}
     QLabel#sidebarTitle {{
         color: {TEXT_SECONDARY}; font-size: 11px; font-weight: 600;
-        padding: 14px 16px 6px;
+        padding: 10px 8px 4px;
     }}
+    QLabel#archiveName {{ color: {TEXT_PRIMARY}; font-size: 13px; font-weight: 600; }}
+    QLabel#dirtyDot {{ color: {ACCENT_TEXT}; font-size: 10px; }}
+    QToolButton#archiveClose {{
+        background: transparent; border: none; border-radius: {_R}px; padding: 3px;
+    }}
+    QToolButton#archiveClose:hover {{ background: {HOVER}; }}
+    QToolButton#sidebarOpen {{
+        background: transparent; color: {ACCENT_TEXT};
+        border: none; border-radius: {_R}px; padding: 2px 6px; font-size: 11px;
+        font-weight: 600;
+    }}
+    QToolButton#sidebarOpen:hover {{ background: {HOVER}; }}
+    QToolButton#recentItem {{
+        background: transparent; border: none; border-radius: {_R}px; padding: 0;
+    }}
+    QToolButton#recentItem:hover {{ background: {HOVER}; }}
+    QLabel#folderLabel {{ color: {TEXT_PRIMARY}; font-size: 13px; }}
     QToolButton#folderItem {{
         background: transparent; color: {TEXT_PRIMARY};
         border: none; border-radius: {_R}px; padding: 0; text-align: left;
@@ -146,19 +166,12 @@ _TEMPLATE = """
     }}
     QToolButton#folderItem:hover {{ background: {HOVER}; }}
     QToolButton#folderItem:checked {{ background: {SEL_BOX}; color: {TEXT_PRIMARY}; }}
-    QLabel#folderCount {{ color: {TEXT_SECONDARY}; font-size: 11px; }}
-    QFrame#sidebarBottom {{
-        border-top: 1px solid {SEP};
-        border-bottom-left-radius: {_WINDOW_RADIUS}px;
-    }}
-    QLabel#summaryKey {{ color: {TEXT_SECONDARY}; font-size: 11px; }}
-    QLabel#summaryValue {{ color: {TEXT_PRIMARY}; font-size: 11px; }}
+    QLabel#folderCount {{ color: {TEXT_DISABLED}; font-size: 11px; }}
+    QLabel#folderCount[active="true"] {{ color: {TEXT_SECONDARY}; }}
+    QLabel#summaryValue {{ color: {TEXT_SECONDARY}; font-size: 11px; }}
 
     /* ---- file panel ---- */
-    QFrame#filePanel {{
-        background: {CONTENT};
-        border-right: 1px solid {SEP};
-    }}
+    QFrame#filePanel {{ background: {CONTENT}; border: none; }}
     QFrame#archiveNotice {{
         background: {_FILL_WARNING_14};
         border: none;
@@ -170,18 +183,14 @@ _TEMPLATE = """
         background: transparent; border: none; border-radius: {_R}px; padding: 3px;
     }}
     QToolButton#noticeClose:hover {{ background: {HOVER_STRONG}; }}
-    QFrame#breadcrumb {{
-        background: {CONTENT};
-        border-bottom: 1px solid {SEP};
-        min-height: 40px;
-        max-height: 40px;
-    }}
+    QFrame#breadcrumb {{ background: transparent; border: none; }}
     QToolButton#crumb {{
         background: transparent; color: {TEXT_SECONDARY};
         border: none; border-radius: {_R}px; padding: 3px 6px; font-size: 13px;
     }}
     QToolButton#crumb:hover {{ background: {HOVER}; color: {TEXT_PRIMARY}; }}
     QToolButton#crumb:disabled {{ color: {TEXT_PRIMARY}; font-weight: 600; }}
+    QToolButton#crumb {{ min-height: 24px; max-height: 24px; }}
     QLabel#crumbSep {{ color: {TEXT_DISABLED}; }}
     QToolButton#crumbSep {{
         background: transparent; color: {TEXT_DISABLED};
@@ -208,25 +217,7 @@ _TEMPLATE = """
     QListWidget#folderPickerList::item:selected {{ background: {ACCENT}; color: {ACCENT_ON}; }}
     QListWidget#folderPickerList::item:hover {{ background: {HOVER}; }}
     QLabel#folderPickerMore {{ color: {TEXT_SECONDARY}; font-size: 11px; padding: 0 4px 2px; }}
-    QToolButton#crumbNav {{
-        background: transparent; border: none; border-radius: {_R}px; padding: 4px;
-    }}
-    QToolButton#crumbNav:hover {{ background: {HOVER}; }}
-    QLabel#breadcrumbMuted {{ color: {TEXT_SECONDARY}; }}
-    QToolButton#crumbClose {{
-        background: transparent; color: {TEXT_SECONDARY};
-        border: none; border-radius: {_R}px;
-        padding: 3px 8px; font-size: 13px;
-    }}
-    QToolButton#crumbClose:hover {{ background: {HOVER}; color: {TEXT_PRIMARY}; }}
-
-    QFrame#listToolbar {{
-        background: {CONTENT};
-        border-bottom: 1px solid {SEP};
-        min-height: 40px;
-        max-height: 40px;
-    }}
-    QLabel#folderHint {{ color: {TEXT_SECONDARY}; font-size: 11px; }}
+    QLabel#breadcrumbMuted {{ color: {TEXT_SECONDARY}; font-size: 13px; }}
     QFrame#viewSwitch {{
         background: {WELL};
         border: none;
@@ -234,7 +225,7 @@ _TEMPLATE = """
     }}
     QToolButton#sortButton {{
         background: transparent; color: {TEXT_SECONDARY};
-        border: none; border-radius: {_R}px; padding: 0 8px;
+        border: none; border-radius: {_R}px; padding: 0 6px;
         min-height: 28px; max-height: 28px; font-size: 13px;
     }}
     QToolButton#sortButton:hover {{ background: {HOVER}; color: {TEXT_PRIMARY}; }}
@@ -242,13 +233,13 @@ _TEMPLATE = """
     QToolButton#locateButton {{
         background: transparent;
         border: none; border-radius: {_R}px; padding: 0;
-        min-width: 28px; max-width: 28px; min-height: 28px; max-height: 28px;
+        min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px;
     }}
     QToolButton#locateButton:hover {{ background: {HOVER}; }}
     QToolButton#viewButton {{
         background: transparent; color: {TEXT_SECONDARY};
-        border: none; border-radius: {_R}px; padding: 0 10px;
-        min-height: 24px; max-height: 24px; font-size: 12px;
+        border: none; border-radius: {_R}px; padding: 0 7px;
+        min-height: 22px; max-height: 22px; font-size: 12px;
     }}
     QToolButton#viewButton:hover {{ color: {TEXT_PRIMARY}; }}
     QToolButton#viewButton:checked {{
@@ -289,7 +280,7 @@ _TEMPLATE = """
     /* ---- preview panel ---- */
     QFrame#previewPanel {{
         background: {INSPECTOR};
-        border-bottom-right-radius: {_WINDOW_RADIUS}px;
+        border-bottom-right-radius: {_MAIN_RADIUS}px;
     }}
     QFrame#previewHeader {{
         background: {INSPECTOR};
@@ -364,7 +355,7 @@ _TEMPLATE = """
     QFrame#previewFooter {{
         background: {INSPECTOR};
         border-top: 1px solid {SEP};
-        border-bottom-right-radius: {_WINDOW_RADIUS}px;
+        border-bottom-right-radius: {_MAIN_RADIUS}px;
     }}
     QLabel#footerKind {{ font-size: 12px; font-weight: 600; }}
     QLabel#footerMeta {{ color: {TEXT_SECONDARY}; font-size: 11px; }}
@@ -375,6 +366,14 @@ _TEMPLATE = """
         border-top: 1px solid {SEP};
     }}
     QFrame#panelStatus QLabel {{ color: {TEXT_SECONDARY}; font-size: 11px; }}
+    QSlider#tileSlider {{ min-height: 16px; }}
+    QSlider#tileSlider::groove:horizontal {{
+        height: 3px; border-radius: 1px; background: {BORDER_STRONG};
+    }}
+    QSlider#tileSlider::handle:horizontal {{
+        width: 12px; height: 12px; margin: -5px 0; border-radius: 6px;
+        background: #FFFFFF; border: 1px solid {BTN_BORDER};
+    }}
     QLabel#statusDivider {{ color: {TEXT_DISABLED}; }}
 
     /* ---- shared controls ---- */
@@ -608,6 +607,11 @@ def stylesheet() -> str:
     tokens = dict(vars(palette))  # all palette module globals, read live
     tokens["_R"] = 4 if sys.platform == "win32" else 6
     tokens["_R2"] = 6 if sys.platform == "win32" else 8
+    # A real macOS window: the system rounds and outlines it. Windows and
+    # Linux draw a frameless window with its own rounded edge.
+    mac = sys.platform == "darwin"
+    tokens["_MAIN_RADIUS"] = 0 if mac else palette._WINDOW_RADIUS
+    tokens["_ROOT_BORDER"] = "none" if mac else f"1px solid {palette.SEP}"
     tokens["_FILL_ACCENT_18"] = palette._rgba(palette.ACCENT, 0.18)
     tokens["_FILL_ACCENT_07"] = palette._rgba(palette.ACCENT, 0.07)
     tokens["_FILL_WARNING_14"] = palette._rgba(palette.WARNING, 0.14)

@@ -24,6 +24,9 @@ next release.
 - **Light and dark.** Archy follows your system's light or dark appearance, and
   switches along when it changes. Choose one yourself under *Settings >
   General > Appearance*.
+- **Recent archives** in the sidebar: click one to open it again. Archy keeps
+  only their names and where they are; turn it off under *Settings > General*,
+  which also forgets the list.
 - **Colours for CSS.** Stylesheets (.css, .scss, .less) get syntax colours:
   selectors, properties, values, numbers and colours, at-rules and comments.
 
@@ -31,11 +34,22 @@ next release.
 
 - A new look in the style of macOS and Windows: flat surfaces, the system font,
   smaller controls, and thumbnails like in Finder or Explorer (the whole
-  picture, the name under it). This is the first step of a redesign; the
-  window layout follows.
+  picture, the name under it).
+- One toolbar, in the title bar as on macOS and Windows: the sidebar and the
+  preview on and off, back and forward, the path, the views, sorting, Save
+  (with unsaved changes), Extract (it says what it will extract: all, the
+  selection or "3 items"), search and a menu with the rest. On macOS the
+  window keeps its own traffic lights, corners and shadow.
+- The sidebar shows the open archive (name, items and size, the lock, a dot
+  for unsaved changes and a button to close it), the kinds of files to show
+  and recent archives. The path says "Edited" while there are unsaved
+  changes.
+- Three views in the toolbar (list, compact, thumbnails); the size of the
+  thumbnails is the slider at the right of the status bar. The button that
+  finds the selection again moved to the left of the status bar.
 - A long path folds up when it does not fit: the folders between the archive
   and the current one become "…", still clickable, with the name when you
-  point at them. The Close button keeps its text.
+  point at them.
 - In a large folder of a 7z made with Store, the thumbnails of all videos are
   made in the background after the photos, instead of only when you scroll to
   them or filter on videos.

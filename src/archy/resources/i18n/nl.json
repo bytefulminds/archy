@@ -464,6 +464,28 @@
     "settings.appearance": "Weergave:",
     "settings.appearance.system": "Systeem",
     "settings.appearance.light": "Licht",
-    "settings.appearance.dark": "Donker"
+    "settings.appearance.dark": "Donker",
+    "toolbar.sidebar": "Zijbalk tonen of verbergen",
+    "toolbar.preview": "Voorbeeld tonen of verbergen",
+    "toolbar.more": "Meer",
+    "toolbar.search_scope": "Waar zoeken",
+    "toolbar.extract": "Uitpakken",
+    "toolbar.extract_all": "Alles uitpakken",
+    "toolbar.extract_n": {
+      "one": "{count} item uitpakken",
+      "other": "{count} items uitpakken"
+    },
+    "toolbar.extract_tip": "De selectie uitpakken naar een map",
+    "toolbar.extract_tip_all": "Het hele archief uitpakken naar een map",
+    "toolbar.edited": "Gewijzigd",
+    "toolbar.tile_size": "Grootte van de miniaturen",
+    "sidebar.show": "Tonen",
+    "sidebar.recent": "Recent",
+    "sidebar.unsaved": "Niet-opgeslagen wijzigingen",
+    "sidebar.open_tip": "Een archief openen",
+    "action.close_archive": "Archief sluiten",
+    "settings.recent": "Recente archieven:",
+    "settings.remember_recent": "Recent geopende archieven onthouden",
+    "settings.recent_hint": "Alleen hun naam en waar ze staan, voor de zijbalk. Uit vergeet de lijst."
   }
 }

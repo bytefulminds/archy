@@ -43,12 +43,18 @@ class EditingMixin:
     def _update_save_action(self) -> None:
         self._update_dirty_state()
 
-    def _update_dirty_state(self) -> None:
+    def _has_unsaved(self) -> bool:
         editor_dirty = self._editor is not None and self._editor.document().isModified()
         backend_dirty = self._backend is not None and self._backend.has_unsaved_changes
-        dirty = self._can_edit() and (editor_dirty or backend_dirty)
+        return editor_dirty or backend_dirty
+
+    def _update_dirty_state(self) -> None:
+        dirty = self._can_edit() and self._has_unsaved()
         self._save_action.setEnabled(dirty)
         self._save_button.setVisible(dirty)
+        # "Edited" after the path and a dot by the archive's name.
+        self._dirty_dot.setVisible(dirty)
+        self._edited_label.setVisible(dirty and bool(self._nav) and not self._searching)
         self._update_title()
 
     def _update_title(self) -> None:
@@ -65,6 +71,7 @@ class EditingMixin:
         self._delete_action.setEnabled(can and bool(nodes))
         self._rename_action.setEnabled(can and len(nodes) == 1)
         self._copy_path_action.setEnabled(bool(nodes))
+        self._update_extract_button()
 
     def _stage_editor(self) -> None:
         """Stage the text editor's current content into pending (uncommitted), so

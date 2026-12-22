@@ -39,7 +39,7 @@ from archy.ui.main_window.editing import EditingMixin
 from archy.ui.main_window.extract import ExtractMixin
 from archy.ui.main_window.file_panel import FilePanelMixin
 from archy.ui.main_window.frame_grab import FrameGrabMixin
-from archy.ui.main_window.header import HeaderMixin
+from archy.ui.main_window.header import MAC, HeaderMixin
 from archy.ui.main_window.locking import LockMixin
 from archy.ui.main_window.navigation import MouseNavFilter, NavigationMixin
 from archy.ui.main_window.nested import NestedMixin
@@ -98,10 +98,25 @@ class MainWindow(
         super().__init__()
         self.setWindowTitle("Archy")
         self.resize(1180, 720)
-        # Frameless, custom-chrome window (Soft Depth). Translucent so the
-        # rounded windowRoot corners composite over the desktop.
-        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        if MAC:
+            # A real macOS window whose content reaches under the title bar:
+            # the toolbar is the title bar, the system keeps the traffic
+            # lights, the rounded corners, the shadow and resizing.
+            self.setWindowFlags(
+                Qt.WindowType.Window
+                | Qt.WindowType.ExpandedClientAreaHint
+                | Qt.WindowType.NoTitleBarBackgroundHint
+            )
+            self.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
+        else:
+            # Windows and Linux: frameless, with the toolbar as the title bar
+            # and its own window buttons. Translucent so the rounded corners
+            # composite over the desktop.
+            self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        # The sidebar and the preview: on unless switched off in the toolbar.
+        self._sidebar_wanted = True
+        self._preview_wanted = True
         self.setAcceptDrops(True)  # drag files in from the OS to add them
         self._grips: list[_ResizeGrip] = []
 
@@ -221,6 +236,8 @@ class MainWindow(
 
         self._splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self._splitter.setObjectName("workspace")
+        # A 1px line between the panels (the handle is the separator).
+        self._splitter.setHandleWidth(1)
         self._sidebar = self._build_sidebar()
         self._file_panel = self._build_file_panel()
         self._preview_panel = self._build_preview_panel()
@@ -240,6 +257,10 @@ class MainWindow(
         # drop shadow comes from the OS (macOS shadows a translucent frameless
         # window around its opaque, rounded content) rather than a painted margin.
         central = QWidget()
+        if MAC:
+            # The toolbar itself goes under the title bar (no safe-area gap).
+            for widget in (central, root):
+                widget.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
         self._outer = QVBoxLayout(central)
         self._outer.setContentsMargins(0, 0, 0, 0)
         self._outer.setSpacing(0)

@@ -301,6 +301,10 @@ def open_settings(
     remember_check = SoftToggle(tr("settings.remember_window"))
     remember_check.setChecked(settings.remember_window)
     general.row(tr("settings.on_quit"), remember_check)
+    recent_check = SoftToggle(tr("settings.remember_recent"))
+    recent_check.setChecked(settings.remember_recent)
+    general.row(tr("settings.recent"), recent_check)
+    general.hint(tr("settings.recent_hint"))
 
     general.section(tr("settings.section.updates"))
     update_was_on = settings.update_check == "on"
@@ -507,6 +511,9 @@ def open_settings(
     settings.set("slideshow/seconds", slideshow_spin.value())
     settings.set("preview/fill", fill_combo.currentData())
     settings.set("window/remember", remember_check.isChecked())
+    settings.set("recent/remember", recent_check.isChecked())
+    if not recent_check.isChecked():
+        settings.clear_recent()  # off forgets the list, not just hides it
     # Not decided yet ("ask") and left off: the first-start question stays.
     if settings.update_check != "ask" or update_check.isChecked() != update_was_on:
         settings.set("updates/check", "on" if update_check.isChecked() else "off")

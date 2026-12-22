@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 
 from PySide6.QtCore import QByteArray, QSettings
@@ -49,6 +50,10 @@ _DEFAULTS = {
     "view/sort_descending": False,
     "preview/fill": "contain",  # "contain" (whole image) | "cover" (fill, crop)
     "window/remember": True,
+    # Recently opened archives (their paths only), for the sidebar; off in
+    # Settings forgets them.
+    "recent/remember": True,
+    "recent/paths": "[]",
     # "memory" (RAM only) | "overflow" (RAM first, rest encrypted on disk) |
     # "disk" (always encrypted temp files). Older versions stored "temp" for
     # what is now "overflow".
@@ -149,6 +154,36 @@ class Settings:
     def preview_fill(self) -> str:
         v = str(self._get("preview/fill"))
         return v if v in ("contain", "cover") else "contain"
+
+    # ------------------------------------------------ recent archives
+    _RECENT_MAX = 12
+
+    @property
+    def remember_recent(self) -> bool:
+        return self._get_bool("recent/remember")
+
+    @property
+    def recent_archives(self) -> list[str]:
+        """Recently opened archives, the newest first (empty when the
+        setting is off)."""
+        if not self.remember_recent:
+            return []
+        try:
+            value = json.loads(str(self._get("recent/paths")))
+        except (TypeError, ValueError):
+            return []
+        if not isinstance(value, list):
+            return []
+        return [item for item in value if isinstance(item, str) and item]
+
+    def add_recent(self, path: str) -> None:
+        if not self.remember_recent:
+            return
+        paths = [path, *(p for p in self.recent_archives if p != path)]
+        self.set("recent/paths", json.dumps(paths[: self._RECENT_MAX]))
+
+    def clear_recent(self) -> None:
+        self.set("recent/paths", "[]")
 
     @property
     def remember_window(self) -> bool:

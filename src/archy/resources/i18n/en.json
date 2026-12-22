@@ -464,6 +464,28 @@
     "settings.appearance": "Appearance:",
     "settings.appearance.system": "System",
     "settings.appearance.light": "Light",
-    "settings.appearance.dark": "Dark"
+    "settings.appearance.dark": "Dark",
+    "toolbar.sidebar": "Show or hide the sidebar",
+    "toolbar.preview": "Show or hide the preview",
+    "toolbar.more": "More",
+    "toolbar.search_scope": "Where to search",
+    "toolbar.extract": "Extract",
+    "toolbar.extract_all": "Extract all",
+    "toolbar.extract_n": {
+      "one": "Extract {count} item",
+      "other": "Extract {count} items"
+    },
+    "toolbar.extract_tip": "Extract the selection to a folder",
+    "toolbar.extract_tip_all": "Extract the whole archive to a folder",
+    "toolbar.edited": "Edited",
+    "toolbar.tile_size": "Thumbnail size",
+    "sidebar.show": "Show",
+    "sidebar.recent": "Recent",
+    "sidebar.unsaved": "Unsaved changes",
+    "sidebar.open_tip": "Open an archive",
+    "action.close_archive": "Close archive",
+    "settings.recent": "Recent archives:",
+    "settings.remember_recent": "Remember recently opened archives",
+    "settings.recent_hint": "Only their names and where they are, for the sidebar. Off forgets the list."
   }
 }

@@ -6,7 +6,6 @@ from PySide6.QtCore import (
     QEvent,
     QItemSelectionModel,
     QObject,
-    QSize,
     Qt,
     QTimer,
 )
@@ -28,6 +27,7 @@ from archy.ui.main_window.constants import (
     _CATEGORIES,
 )
 from archy.ui.settings import view_labels
+from archy.ui.widgets import IconLabel
 
 _MOUSE_PRESSES = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
 _CRUMB_ELLIPSIS = "\u2026"
@@ -189,6 +189,7 @@ class NavigationMixin:
         self._update_nav_state()
         self._place_after_move()
         self._update_locate()
+        self._update_extract_button()
 
     # ------------------------------------------------- where you were in a folder
     def _remember_place(self) -> None:
@@ -247,15 +248,16 @@ class NavigationMixin:
     def _rebuild_breadcrumb(self) -> None:
         self._crumbs_middle: list[tuple[QToolButton, str]] = []
         self._crumb_last: tuple[QToolButton, str] | None = None
-        self._crumb_close: QToolButton | None = None
+        self._update_history_buttons()
         if getattr(self, "_crumb_watcher", None) is None:
             self._crumb_watcher = _ResizeWatcher(self, self._fit_breadcrumb)
             self._breadcrumb.installEventFilter(self._crumb_watcher)
         while self._breadcrumb_layout.count():
             item = self._breadcrumb_layout.takeAt(0)
             widget = item.widget()
-            if widget is not None:
+            if widget is not None and widget is not self._edited_label:
                 widget.deleteLater()
+        self._edited_label.hide()  # shown again below, after the path
         if not self._nav:
             placeholder = QLabel(tr("crumb.no_archive"))
             placeholder.setObjectName("breadcrumbMuted")
@@ -264,20 +266,14 @@ class NavigationMixin:
             return
 
         if self._searching:
-            icon = QLabel()
-            icon.setPixmap(theme.symbol_icon("search", 20, theme.ACCENT).pixmap(20, 20))
-            self._breadcrumb_layout.addWidget(icon)
+            self._breadcrumb_layout.addWidget(IconLabel("search", 16, theme.ACCENT_TEXT))
             label = QLabel(tr("crumb.search_results"))
-            label.setObjectName("crumb")
+            label.setObjectName("crumbTitle")
             self._breadcrumb_layout.addWidget(label)
             self._breadcrumb_layout.addStretch(1)
-            self._add_breadcrumb_close()
             return
 
-        self._add_history_buttons()
-        icon = QLabel()
-        icon.setPixmap(theme.symbol_icon("folder_zip", 20, theme.ACCENT).pixmap(20, 20))
-        self._breadcrumb_layout.addWidget(icon)
+        self._breadcrumb_layout.addWidget(IconLabel("archive", 16, theme.ACCENT_TEXT))
         # The archives this one was opened from: click one to go back to it.
         for depth, level in enumerate(self._outer_levels):
             outer = QToolButton()
@@ -321,8 +317,9 @@ class NavigationMixin:
                 self._breadcrumb_layout.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
         if any(child.is_dir for child in self._nav[-1].children.values()):
             self._breadcrumb_layout.addWidget(self._crumb_menu_button(last))
+        self._breadcrumb_layout.addWidget(self._edited_label)
+        self._edited_label.setVisible(self._can_edit() and self._has_unsaved())
         self._breadcrumb_layout.addStretch(1)
-        self._add_breadcrumb_close()
         self._fit_breadcrumb()
         # Again once the new buttons are polished (their stylesheet font and
         # padding decide how wide they really are).
@@ -331,8 +328,7 @@ class NavigationMixin:
     def _fit_breadcrumb(self) -> None:
         """Make the path fit the bar: the folders between the archive and the
         current one become "\u2026" from the left (still clickable, the name in
-        the tooltip), then the current folder's name is shortened, and only
-        then the Close button loses its text. So "Test.zip / a / b / Current"
+        the tooltip), then the current folder's name is shortened. So "Test.zip / a / b / Current"
         becomes "Test.zip / \u2026 / \u2026 / Current" in a narrow window."""
         available = self._breadcrumb.contentsRect().width()
         if available <= 0 or not hasattr(self, "_crumbs_middle"):
@@ -350,10 +346,6 @@ class NavigationMixin:
             last, name = self._crumb_last
             last.setText(name)
             last.setToolTip("")
-        close = self._crumb_close
-        if close is not None and not self._outer_levels:
-            close.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-
         for button, name in self._crumbs_middle:
             if needed() <= available:
                 return
@@ -368,24 +360,17 @@ class NavigationMixin:
             if short != name:
                 last.setText(short)
                 last.setToolTip(name)
-        if needed() > available and close is not None:
-            close.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
 
-    def _add_history_buttons(self) -> None:
+    def _update_history_buttons(self) -> None:
+        """Back and forward in the toolbar: usable when there is somewhere to
+        go in the folders visited."""
         history = getattr(self, "_history", [])
-        for icon, tip, step in (
-            ("chevron_left", "nav.back", -1),
-            ("chevron_right", "nav.forward", 1),
-        ):
-            button = QToolButton()
-            button.setObjectName("crumbNav")
-            button.setIcon(theme.symbol_icon(icon, 18, theme.TEXT_SECONDARY))
-            button.setIconSize(QSize(18, 18))
-            button.setToolTip(tr(tip))
+        has_path = bool(self._nav) and not self._searching
+        for button, step in ((self._back_button, -1), (self._forward_button, 1)):
             target = self._history_index + step
-            button.setEnabled(0 <= target < len(history))
-            button.clicked.connect(lambda _c=False, s=step: self._step_history(s))
-            self._breadcrumb_layout.addWidget(button)
+            button.setEnabled(has_path and 0 <= target < len(history))
+        if self._searching:
+            self._back_button.setEnabled(True)  # Back leaves the search
 
     def _crumb_menu_button(self, depth: int) -> QToolButton:
         """A "/" between crumbs that opens the folders of the folder at
@@ -417,22 +402,6 @@ class NavigationMixin:
         del self._nav[depth + 1 :]
         self._nav.append(node)
         self._refresh_folder()
-
-    def _add_breadcrumb_close(self) -> None:
-        # Close the current archive (back to the startup state, frees memory).
-        close_btn = QToolButton()
-        close_btn.setObjectName("crumbClose")
-        close_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        close_btn.setIcon(theme.symbol_icon("x", 15, theme.TEXT_SECONDARY))
-        close_btn.setIconSize(QSize(15, 15))
-        close_btn.setText(tr("crumb.close"))
-        close_btn.setToolTip(tr("crumb.close_tip"))
-        if self._outer_levels:
-            # A longer path: the button keeps its icon (the tooltip says it).
-            close_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        close_btn.clicked.connect(self.close_archive)
-        self._breadcrumb_layout.addWidget(close_btn)
-        self._crumb_close = close_btn
 
     def _update_nav_state(self) -> None:
         can_up = len(self._nav) > 1

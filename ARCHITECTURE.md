@@ -224,7 +224,8 @@ third-party components with their licenses, and the notices text built from
 - `image_view.py` - the zoom/pan image viewer.
 - `settings.py` (`Settings`, a typed `QSettings` wrapper) and
   `settings_dialog.py` (the settings screen).
-- `widgets.py` - reusable custom controls (`SoftComboBox`, `SoftToggle`).
+- `widgets.py` - reusable custom controls (`SoftComboBox`, `SoftToggle`, and
+  `IconLabel`, an icon label that re-tints with the appearance).
 - `soft_dialog.py` - the frameless themed dialog base + confirm/prompt/message
   helpers.
 - The background workers (see Threading): `preview_loader.py`,
@@ -524,10 +525,20 @@ methods live in topic **mixins**, one file per concern, that `MainWindow`
 inherits from. This keeps each area easy to find and read without a
 2000-line file:
 
-- `header.py` (`HeaderMixin`) - the custom title bar / header row.
-- `sidebar.py` (`SidebarMixin`) - the category sidebar and its summary.
+- `header.py` (`HeaderMixin`) - the one toolbar, which is also the title bar:
+  sidebar and preview toggles, back/forward, the path (`_breadcrumb`, filled
+  by `navigation.py`), the view switch, sorting, Save, Extract (its label
+  follows the selection), search with its scope menu, the ⋯ menu, and on
+  Windows and Linux the window buttons. On macOS the window is a real titled
+  window with `Qt.ExpandedClientAreaHint`, and `ui/mac_titlebar.py` gives it
+  an empty unified `NSToolbar` (ctypes, optional) so the traffic lights sit
+  centred in the 52 px toolbar; Windows and Linux stay frameless.
+- `sidebar.py` (`SidebarMixin`) - the sidebar: the open archive (name, items
+  and size, the lock, a dirty dot, close), the category filters, and recent
+  archives (paths only, `Settings.recent_archives`, off forgets them).
 - `file_panel.py` (`FilePanelMixin`) - the file list (table / compact / grid)
-  and the bottom status strip.
+  and the bottom status strip (locate button, counts, the thumbnail size
+  slider that picks between the two grid views).
 - `preview.py` (`PreviewMixin`) - the preview pane: media chrome, loading
   states, displaying each file kind, and the full-screen slideshow (a timer
   that steps to the next photo, wrapping; Space in `FullscreenWindow` toggles

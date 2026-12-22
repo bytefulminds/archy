@@ -122,20 +122,21 @@ class OpeningMixin:
         self._search_timer.stop()
         self._searching = False
         self._search_scope = "archive"
+        self._scope_actions["archive"].setChecked(True)
         for view in (self._grid, self._large):
             view.itemDelegate().set_search_mode(False)
         self._search.setPlaceholderText(tr("header.search"))
         if self._search.text():
             self._search.clear()
-        start = self._settings.start_view
-        self._view_group.button(start).setChecked(True)
-        self._views.setCurrentIndex(start)
+        self._switch_view(self._settings.start_view)
         self._refresh_folder()
         self._status_selection.setText(tr("status.no_selection"))
 
         self.setWindowTitle(tr("open.window_title", name=path.name))
         self._archive_name_label.setText(path.name)
         self._archive_chip.show()
+        self._archive_path = path
+        self._remember_recent(path)
         self._summary_items.setText(tr("count.items", count=self._archive_items))
         self._summary_size.setText(format_size(self._archive_bytes))
         self._set_status(tr("status.archive_files", name=path.name, count=self._archive_items))
@@ -197,6 +198,7 @@ class OpeningMixin:
         self._search_timer.stop()
         self._searching = False
         self._search_scope = "archive"
+        self._scope_actions["archive"].setChecked(True)
         for view in (self._grid, self._large):
             view.itemDelegate().set_search_mode(False)
         self._search.setPlaceholderText(tr("header.search"))
@@ -210,6 +212,8 @@ class OpeningMixin:
         self._rebuild_breadcrumb()
         self.setWindowTitle("Archy")
         self._archive_chip.hide()
+        self._archive_path = None
+        self._rebuild_recent()
         self._summary_items.setText(tr("count.items", count=0))
         self._summary_size.setText("0 B")
         if self._search.text():
@@ -241,5 +245,7 @@ class OpeningMixin:
 
     def _update_open_state(self) -> None:
         has_archive = self._backend is not None
-        self._refresh_button.setEnabled(has_archive)
+        self._refresh_action.setEnabled(has_archive)
+        self._close_action.setEnabled(has_archive)
+        self._update_extract_button()
         self._extract_menu_button.setEnabled(has_archive)

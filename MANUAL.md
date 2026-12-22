@@ -21,7 +21,8 @@ per version, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Opening archives
 
-Open an archive with **Ctrl+O**, by dropping it on the empty window, from the command
+Open an archive with **Ctrl+O**, with *Open* under *Recent* in the sidebar (or
+one of the recent archives listed there), by dropping it on the empty window, from the command
 line (`archy ~/Backups/photos.7z`), with "Open with" on Windows and Linux, or by
 dropping it on the Dock icon on macOS.
 
@@ -40,8 +41,16 @@ without freezing the window.
 
 ## Browsing
 
-Walk the folders of an archive like a normal folder. Four views: **list**,
-**compact**, **thumbnails** and **large thumbnails**. In the thumbnail views
+Walk the folders of an archive like a normal folder. The toolbar at the top
+is also the window's title bar: from left to right the sidebar on and off,
+back and forward, the path, the views, sorting, *Save* (only with unsaved
+changes), *Extract*, the preview on and off, search, and **⋯** with the rest
+(open, close, add files, new folder, slideshow, full screen, refresh,
+settings). The sidebar shows the open archive with its size, the lock and a
+button to close it, the kinds of files to show, and recent archives.
+
+Three views: **list**, **compact** and **thumbnails**; the slider at the right
+of the status bar makes the thumbnails small or large. In the thumbnail views
 the tiles grow with the width of the list until another column fits, so a
 row is always filled. Besides photos and videos, documents get a thumbnail
 too: the top of a PDF's first page, a web page or Markdown file as a small
@@ -54,10 +63,10 @@ videos, documents and other files.
   results show where each file lives. Double-click one to go there.
 - **Filter the current folder** with **Ctrl+F**.
 - **Back and forward** through the folders you visited with the arrows at the
-  start of the path, the mouse's back and forward buttons (anywhere in the
+  left of the path, the mouse's back and forward buttons (anywhere in the
   window), or **Alt+Left** / **Alt+Right** (**Cmd+[** / **Cmd+]** on macOS).
 - **Find the selection again:** after scrolling away in a long folder, the
-  round button with the target, at the far left above the list, scrolls the
+  round button with the target, at the far left of the status bar, scrolls the
   selected file back into the middle of the view.
 - **Keeps your place:** going back up (with the path, Back or Up) selects the
   folder you came out of and scrolls to it, so a long folder does not start at
@@ -70,7 +79,7 @@ videos, documents and other files.
   archive and the current one become **…**, which you can still click (point at
   one to see its name).
 - **Sort** by name, type, size or date modified, ascending or descending, with
-  the sort button next to the views (in the list view also by clicking a
+  the sort button next to the views in the toolbar (in the list view also by clicking a
   column header). Folders always come first, in search results too. Archy
   remembers the sort for next time.
 - **Sort by a timestamp in the name:** for files whose name starts with a Unix
@@ -86,7 +95,7 @@ videos, documents and other files.
 (also .tar.gz) inside the archive to open it like a folder. It is read from
 memory and opens read-only; you can browse, preview, search and extract. The
 path shows the way back (and a *Test* label while this is being tested), and
-Backspace at its top goes back to where you were. Close closes all of them.
+Backspace at its top goes back to where you were. Closing the archive closes all of them.
 
 When you open a folder in a thumbnail view (or the first file in it), Archy
 reads the whole folder in one pass in the background and makes every
@@ -192,7 +201,8 @@ rendered pages and in CSV tables.
 
 ## Extracting
 
-Extract the selection with **Ctrl+E**, or everything with **Ctrl+Shift+E**, or
+Extract with the *Extract* button in the toolbar (everything when nothing is
+selected, otherwise the selection), the selection with **Ctrl+E**, everything with **Ctrl+Shift+E**, or
 drag files out of Archy to where you want them. A progress window shows the
 file being written, a progress bar, the speed and the time left; you can cancel
 or let it continue in the background. Every file is checked against its
@@ -271,11 +281,13 @@ can set the limit and every buffer (the open folder, the thumbnail cache, the
 read cache, video) to automatic or a fixed size, and choose how many threads
 make thumbnails.
 
-Open the settings with the gear in the top bar or **Ctrl+,**:
+Open the settings with **⋯ > Settings** in the toolbar or **Ctrl+,**:
 
 - **General:** language, appearance (follow the system, light or dark), start
   view, preview fit, compact rows, accent colours,
-  whether to remember the window size and position, and whether to check for
+  whether to remember the window size and position, whether to remember
+  recent archives (only their names and where they are; off forgets the
+  list), and whether to check for
   a new version when Archy starts (with a *Check now* button).
 - **Temporary files:** the work mode, the location and cleaning up.
 - **Advanced:** memory limits and threads.

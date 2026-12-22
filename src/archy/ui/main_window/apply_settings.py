@@ -36,9 +36,8 @@ class SettingsMixin:
         # The start view applies on the next open; reflect it now too when an
         # archive is open and we are not showing search results.
         if self._backend is not None and not self._searching:
-            index = self._settings.start_view
-            self._view_group.button(index).setChecked(True)
-            self._switch_view(index)
+            self._switch_view(self._settings.start_view)
+        self._rebuild_recent()  # "remember recent archives" may have changed
 
     def _on_system_scheme(self, *_args: object) -> None:
         if self._settings.appearance == "system":
@@ -77,11 +76,8 @@ class SettingsMixin:
         accent-tinted icons that were created once at construction."""
         theme.set_accent(self._settings.accent, self._settings.accent2)
         theme.refresh_app()
-        self._save_button.setIcon(theme.symbol_icon("download", 18, theme.ACCENT_ON))
-        if hasattr(self, "_archive_icon"):
-            self._archive_icon.setPixmap(
-                theme.symbol_icon("folder_zip", 18, theme.ACCENT).pixmap(18, 18)
-            )
+        # The icons are tinted when they paint (theme/icons.py), so they
+        # follow the new accent on this repaint.
         for view in (self._grid, self._large, self._compact, self._table):
             view.viewport().update()
 

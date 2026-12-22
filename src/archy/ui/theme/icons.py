@@ -56,6 +56,10 @@ _ICON_SVG: dict[str, str] = {
     "file_plus": '<path class="ico" d="M13 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10A1.5 1.5 0 0 0 18.5 19V9L13 3.5z"/><path class="ico" d="M13 3.5V9h5.5"/><path class="ico" d="M11.5 12.5v4M9.5 14.5h4"/>',  # noqa: E501
     "lock": '<rect class="ico" x="5" y="10.5" width="14" height="10" rx="2"/><path class="ico" d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor"/>',  # noqa: E501
     "lock_open": '<rect class="ico" x="5" y="10.5" width="14" height="10" rx="2"/><path class="ico" d="M8 10.5V7.5a4 4 0 0 1 7.7-1.6"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor"/>',  # noqa: E501
+    "sidebar": '<rect class="ico" x="3.5" y="5" width="17" height="14" rx="2"/><path class="ico" d="M9.5 5v14"/>',  # noqa: E501
+    "inspector": '<rect class="ico" x="3.5" y="5" width="17" height="14" rx="2"/><path class="ico" d="M14.5 5v14"/>',  # noqa: E501
+    "archive": '<rect class="ico" x="4" y="4" width="16" height="16" rx="2.5"/><path class="ico" d="M12 4v3M12 9v2M12 13v2"/><rect class="ico" x="10.5" y="15" width="3" height="3" rx=".8"/>',  # noqa: E501
+    "eye": '<path class="ico" d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle class="ico" cx="12" cy="12" r="2.8"/>',  # noqa: E501
     "camera": '<path class="ico" d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.2-2h5.6L16 7h2.5A1.5 1.5 0 0 1 20 8.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><circle class="ico" cx="12" cy="13" r="3.3"/>',  # noqa: E501
 }
 

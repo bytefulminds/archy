@@ -25,6 +25,12 @@ class ActionsMixin:
         open_action = QAction(theme.symbol_icon("folder_open"), tr("action.open"), self)
         open_action.setShortcut(QKeySequence.StandardKey.Open)
         open_action.triggered.connect(self.open_archive_dialog)
+        self._open_action = open_action
+
+        # Read the archive again from disk (in the toolbar's menu).
+        self._refresh_action = QAction(tr("header.refresh"), self)
+        self._refresh_action.triggered.connect(self.refresh_current)
+        self._refresh_action.setEnabled(False)
 
         self._save_action = QAction(tr("action.save"), self)
         self._save_action.setShortcut(QKeySequence.StandardKey.Save)
@@ -95,11 +101,13 @@ class ActionsMixin:
         self.addAction(self._fullscreen_action)
 
         slideshow_action = QAction(tr("slideshow.start"), self)
+        self._slideshow_action = slideshow_action
         slideshow_action.setShortcut(QKeySequence(Qt.Key.Key_F5))
         slideshow_action.triggered.connect(self.start_slideshow)
         self.addAction(slideshow_action)
 
-        close_action = QAction(tr("action.close"), self)
+        close_action = QAction(tr("action.close_archive"), self)
+        self._close_action = close_action
         close_action.setShortcut(QKeySequence.StandardKey.Close)
         close_action.triggered.connect(self.close_archive)
 

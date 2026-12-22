@@ -15,6 +15,9 @@ class SearchMixin:
         if self._backend is None:
             return
         self._search_scope = scope
+        action = getattr(self, "_scope_actions", {}).get(scope)
+        if action is not None:
+            action.setChecked(True)
         self._search.setPlaceholderText(
             tr("header.search_archive") if scope == "archive" else tr("header.search_folder")
         )
@@ -80,6 +83,7 @@ class SearchMixin:
         folder_parts = parts[:-1] if want_folder else parts
         self._searching = False
         self._search_scope = "archive"
+        self._scope_actions["archive"].setChecked(True)
         for view in (self._grid, self._large):
             view.itemDelegate().set_search_mode(False)
         self._search.blockSignals(True)

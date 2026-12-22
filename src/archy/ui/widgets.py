@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame
+from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QLabel
 
 from archy.ui import theme
 
@@ -114,3 +114,22 @@ class SoftToggle(QCheckBox):
                 text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text()
             )
         painter.end()
+
+
+class IconLabel(QLabel):
+    """A label that shows a theme icon, drawn when it paints: it follows a
+    switch between light and dark (a QLabel pixmap would keep the old tint)."""
+
+    def __init__(self, name: str, size: int, color: str | None = None, parent=None) -> None:  # noqa: ANN001
+        super().__init__(parent)
+        self._size = size
+        self.setFixedSize(size, size)
+        self.set_icon(name, color)
+
+    def set_icon(self, name: str, color: str | None = None) -> None:
+        self._icon = theme.symbol_icon(name, self._size, color or theme.TEXT_SECONDARY)
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        painter = QPainter(self)
+        self._icon.paint(painter, self.rect())
