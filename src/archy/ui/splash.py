@@ -30,9 +30,11 @@ def _card(ratio: float) -> QPixmap:
     body = QLinearGradient(card.topLeft(), card.bottomLeft())
     body.setColorAt(0.0, QColor(palette._WIN_TOP))
     body.setColorAt(1.0, QColor(palette._WIN_BOTTOM))
-    painter.setPen(QColor(255, 255, 255, 30))
+    edge = QColor(palette.TEXT_PRIMARY)
+    edge.setAlpha(30)
+    painter.setPen(edge)
     painter.setBrush(body)
-    painter.drawRoundedRect(card, 18, 18)
+    painter.drawRoundedRect(card, 12, 12)
 
     logo = QPixmap(str(_ICON))
     if not logo.isNull():

@@ -29,6 +29,7 @@ class SettingsMixin:
         if self._backend is not None:
             self._backend.apply_limits()
             self._temp.configure_backend(self._backend)
+        self._apply_appearance()
         self._apply_accent()
         self._apply_density()
         self._apply_preview_fill()
@@ -38,6 +39,37 @@ class SettingsMixin:
             index = self._settings.start_view
             self._view_group.button(index).setChecked(True)
             self._switch_view(index)
+
+    def _on_system_scheme(self, *_args: object) -> None:
+        if self._settings.appearance == "system":
+            self._apply_appearance()
+
+    def _apply_appearance(self) -> None:
+        """Light, dark or the system's choice, live. What paints its own
+        colours (tiles, the text preview) is redrawn; icons re-tint by
+        themselves."""
+        if not theme.set_appearance(self._settings.appearance):
+            return
+        for view in (self._grid, self._large, self._compact, self._table):
+            view.viewport().update()
+        self._repreview_for_theme()
+
+    def _repreview_for_theme(self) -> None:
+        """Build the shown preview again, so a highlighted text or a page in
+        the app's colours follows the new appearance. An open editor with
+        unsaved typing is kept as it is."""
+        if self._editor is not None and self._editor.document().isModified():
+            return
+        index = self._selection.currentIndex()
+        node = self._node_at(index) if index.isValid() else None
+        if node is None or node.is_dir or self._backend is None:
+            return
+        from archy.services.preview import PreviewKind, kind_for_name
+
+        if kind_for_name(node.name) not in (PreviewKind.TEXT, PreviewKind.OFFICE):
+            return  # photos, video and PDF draw the same in both appearances
+        self._req_id += 1
+        self._preview_node(node, self._req_id)
 
     def _apply_accent(self) -> None:
         """Re-theme the app with the chosen accent pair. QSS-driven surfaces,

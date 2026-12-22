@@ -79,29 +79,76 @@ _EXT_KIND = {
 }
 RENDERABLE = {"html", "markdown", "csv"}
 
-# VS Code "Dark+" colours: what most people know JSON/YAML to look like.
-_KEY = "#9CDCFE"
-_STRING = "#CE9178"
-_NUMBER = "#B5CEA8"
-_KEYWORD = "#569CD6"
-_COMMENT = "#6A9955"
-_SECTION = "#4EC9B0"
-_PUNCT = "#808B96"
-_TAG = "#569CD6"
-_HEADING = "#569CD6"
-# Rainbow CSV: distinct hues that all read well on the dark background.
-_RAINBOW = (
-    "#E8E8E8",
-    "#5FB3F9",
-    "#F2C55C",
-    "#7FD18B",
-    "#F28FAD",
-    "#B39DF2",
-    "#4FD1C5",
-    "#F6A15B",
-    "#A6D96A",
-    "#E57373",
-)
+# VS Code's "Dark+" and "Light+" colours: what most people know JSON/YAML to
+# look like, in the app's current appearance. The rule formats below are made
+# once; _sync_formats() re-tints them when the appearance has changed since.
+_COLOURS = {
+    "dark": {
+        "key": "#9CDCFE",
+        "string": "#CE9178",
+        "number": "#B5CEA8",
+        "keyword": "#569CD6",
+        "comment": "#6A9955",
+        "section": "#4EC9B0",
+        "punct": "#808B96",
+        "tag": "#569CD6",
+        "heading": "#569CD6",
+    },
+    "light": {
+        "key": "#0451A5",
+        "string": "#A31515",
+        "number": "#098658",
+        "keyword": "#0000FF",
+        "comment": "#008000",
+        "section": "#267F99",
+        "punct": "#6E7781",
+        "tag": "#800000",
+        "heading": "#0000FF",
+    },
+}
+_KEY, _STRING, _NUMBER, _KEYWORD = "key", "string", "number", "keyword"
+_COMMENT, _SECTION, _PUNCT, _TAG, _HEADING = "comment", "section", "punct", "tag", "heading"
+# Rainbow CSV: distinct hues that all read well on the background.
+_RAINBOW_COLOURS = {
+    "dark": (
+        "#E8E8E8",
+        "#5FB3F9",
+        "#F2C55C",
+        "#7FD18B",
+        "#F28FAD",
+        "#B39DF2",
+        "#4FD1C5",
+        "#F6A15B",
+        "#A6D96A",
+        "#E57373",
+    ),
+    "light": (
+        "#1B2126",
+        "#0B62A4",
+        "#9A6200",
+        "#237A35",
+        "#B23673",
+        "#6E3FBF",
+        "#0F7C73",
+        "#B35A12",
+        "#5E7D12",
+        "#C43D3D",
+    ),
+}
+_RAINBOW = tuple(f"rainbow{i}" for i in range(10))
+
+
+def _mode() -> str:
+    from archy.ui.theme import palette
+
+    return palette.MODE if palette.MODE in _COLOURS else "dark"
+
+
+def _colour(role: str) -> str:
+    if role.startswith("rainbow"):
+        return _RAINBOW_COLOURS[_mode()][int(role[7:])]
+    return _COLOURS[_mode()].get(role, role)
+
 
 # Show the rendered view or the source, per kind, for the rest of the session.
 _show_source = {"html": False, "markdown": False, "csv": False}
@@ -113,14 +160,35 @@ def text_kind(name: str) -> str:
     return _EXT_KIND.get(name[dot:].lower(), "") if dot >= 0 else ""
 
 
-def _fmt(color: str, *, bold: bool = False, italic: bool = False) -> QTextCharFormat:
+_shared_formats: list[tuple[QTextCharFormat, str]] = []
+_formats_mode = ""
+_module_ready = False
+
+
+def _fmt(role: str, *, bold: bool = False, italic: bool = False) -> QTextCharFormat:
+    """A text format in the colour of ``role`` for the current appearance.
+    The formats of the module-level rules are remembered, so they can follow a
+    later switch of appearance."""
     fmt = QTextCharFormat()
-    fmt.setForeground(QColor(color))
+    fmt.setForeground(QColor(_colour(role)))
     if bold:
         fmt.setFontWeight(QFont.Weight.Bold)
     if italic:
         fmt.setFontItalic(True)
+    if not _module_ready:
+        _shared_formats.append((fmt, role))
     return fmt
+
+
+def _sync_formats() -> None:
+    """Re-tint the shared rule formats when the appearance changed."""
+    global _formats_mode
+    mode = _mode()
+    if mode == _formats_mode:
+        return
+    _formats_mode = mode
+    for fmt, role in _shared_formats:
+        fmt.setForeground(QColor(_colour(role)))
 
 
 # ----------------------------------------------------------------- highlighters
@@ -485,6 +553,7 @@ def attach_highlighter(edit: QPlainTextEdit, name: str) -> QSyntaxHighlighter | 
     document = edit.document()
     if not kind or document.characterCount() > HIGHLIGHT_LIMIT:
         return None
+    _sync_formats()
     if kind == "csv":
         return RainbowCsvHighlighter(document, sniff_delimiter(edit.toPlainText(), name))
     cls = {
@@ -608,7 +677,7 @@ class CsvModel(QAbstractTableModel):
         self._header = rows[0] if rows else []
         self._rows = rows[1:]
         self._columns = max((len(r) for r in rows), default=0)
-        self._colors = [QColor(c) for c in _RAINBOW]
+        self._colors = [QColor(_colour(c)) for c in _RAINBOW]
 
     def rowCount(self, parent=QModelIndex()) -> int:  # noqa: ANN001, B008, N802
         return 0 if parent.isValid() else len(self._rows)
@@ -1045,3 +1114,7 @@ def make_text_view(
     edit._archy_highlighter = attach_highlighter(edit, name)  # type: ignore[attr-defined]
     preview = TextPreview(name, edit, resources)
     return preview, edit
+
+
+_module_ready = True  # formats made from here on belong to one preview
+_formats_mode = _mode()

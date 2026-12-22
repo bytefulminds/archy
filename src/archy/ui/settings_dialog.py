@@ -264,6 +264,10 @@ def open_settings(
     )
     general.row(tr("settings.language"), lang_combo)
     general.hint(tr("settings.language_hint", folder=str(i18n.user_language_dir())))
+    appearance_combo = _combo(
+        _choices("settings.appearance", ("system", "light", "dark")), settings.appearance
+    )
+    general.row(tr("settings.appearance"), appearance_combo)
     start_combo = _combo(
         [(label, str(i)) for i, label in enumerate(view_labels())], str(settings.start_view)
     )
@@ -497,6 +501,7 @@ def open_settings(
         return False
 
     settings.set("ui/language", lang_combo.currentData())
+    settings.set("theme/appearance", appearance_combo.currentData())
     settings.set("view/start", int(start_combo.currentData()))
     settings.set("view/compact_density", density_check.isChecked())
     settings.set("slideshow/seconds", slideshow_spin.value())

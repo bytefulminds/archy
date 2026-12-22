@@ -22,6 +22,7 @@ from archy.core.tree import TreeNode
 from archy.i18n import tr
 from archy.services.preview import PreviewKind
 from archy.services.temp_files import TempManager
+from archy.ui import theme
 from archy.ui.archive_model import ArchiveTableModel, FolderSortProxy
 from archy.ui.busy_overlay import BusyOverlay
 from archy.ui.extract_worker import ExtractWorker
@@ -254,6 +255,9 @@ class MainWindow(
         self._mouse_nav = MouseNavFilter(
             self, lambda step: self.go_back() if step < 0 else self.go_forward()
         )
+        # The system switched between light and dark: follow it when the
+        # appearance setting says "system".
+        theme.watch_system(self._on_system_scheme)
         self._set_status(tr("status.ready"))
         self._update_nav_state()
         self._update_open_state()

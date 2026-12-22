@@ -206,6 +206,7 @@ def run() -> int:
     # Apply the user's chosen accent pair before building the theme/widgets.
     theme.set_accent(_startup.accent, _startup.accent2)
     theme.load_fonts()
+    theme.set_mode(theme.resolve_mode(_startup.appearance))  # the splash too
     # Something on screen right away: building the window (and, on a cold
     # start, loading its modules from disk) can take a few seconds.
     splash = None
@@ -213,7 +214,7 @@ def run() -> int:
         from archy.ui.splash import show_splash
 
         splash = show_splash(app)
-    theme.apply(app)
+    theme.apply(app, _startup.appearance)
 
     from archy.ui.main_window import MainWindow
 

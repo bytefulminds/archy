@@ -11,7 +11,7 @@
 # Windows/Linux installers all package a folder, not a single loose exe.
 #
 # What this spec makes sure ends up in the bundle:
-#   - the bundled OFL fonts (the app loads them from resources/fonts at startup)
+#   - the bundled OFL mono font (the app loads it from resources/fonts at startup)
 #   - the native libarchive shared library, when it can be located, so the app
 #     reads the broad set of formats without a system install (see native.py)
 #   - py7zr's submodules (some are imported lazily and PyInstaller misses them)

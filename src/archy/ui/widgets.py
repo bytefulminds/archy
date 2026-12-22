@@ -78,30 +78,26 @@ class SoftToggle(QCheckBox):
             # Clearly inactive: muted grey track/knob, but keep the knob position
             # so the stored on/off state is still legible.
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(255, 255, 255, 14))
+            painter.setBrush(QColor(theme.SEP_SOLID))
             painter.drawRoundedRect(track, self._TRACK_H / 2, self._TRACK_H / 2)
         elif on:
             painter.setBrush(QColor(theme.ACCENT))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawRoundedRect(track, self._TRACK_H / 2, self._TRACK_H / 2)
         else:
-            painter.setBrush(QColor(255, 255, 255, 18))
-            pen = painter.pen()
-            pen.setColor(QColor(255, 255, 255, 46))
-            pen.setWidth(1)
-            painter.setPen(pen)
+            painter.setBrush(QColor(theme.BORDER_STRONG))
+            painter.setPen(Qt.PenStyle.NoPen)
             painter.drawRoundedRect(track, self._TRACK_H / 2, self._TRACK_H / 2)
 
         # Knob
         margin = (self._TRACK_H - self._KNOB) / 2
         knob_x = track.right() - self._KNOB - margin if on else track.left() + margin
         knob = QRectF(knob_x, track.top() + margin, self._KNOB, self._KNOB)
-        if not enabled:
-            knob_color = QColor(theme.TEXT_DISABLED)
-        else:
-            knob_color = QColor(theme.ACCENT_ON) if on else QColor("#C6D0D8")
+        # A white knob with a faint shadow, as on macOS and Windows.
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(knob_color)
+        painter.setBrush(QColor(0, 0, 0, 40))
+        painter.drawEllipse(knob.translated(0, 0.6))
+        painter.setBrush(QColor("#FFFFFF") if enabled else QColor(theme.TEXT_DISABLED))
         painter.drawEllipse(knob)
 
         # Label text to the right of the switch

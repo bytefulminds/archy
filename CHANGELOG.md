@@ -21,11 +21,18 @@ next release.
   unsaved change until you save the archive, and the video keeps playing
   where it was. From an archive that cannot be changed (RAR, a locked or
   nested archive) you pick a folder once and the grabs go there.
+- **Light and dark.** Archy follows your system's light or dark appearance, and
+  switches along when it changes. Choose one yourself under *Settings >
+  General > Appearance*.
 - **Colours for CSS.** Stylesheets (.css, .scss, .less) get syntax colours:
   selectors, properties, values, numbers and colours, at-rules and comments.
 
 ### Changed
 
+- A new look in the style of macOS and Windows: flat surfaces, the system font,
+  smaller controls, and thumbnails like in Finder or Explorer (the whole
+  picture, the name under it). This is the first step of a redesign; the
+  window layout follows.
 - A long path folds up when it does not fit: the folders between the archive
   and the current one become "…", still clickable, with the name when you
   point at them. The Close button keeps its text.

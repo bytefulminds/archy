@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QByteArray, Qt
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtCore import QByteArray, QRect, QSize, Qt
+from PySide6.QtGui import QIcon, QIconEngine, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 from archy.ui.theme import palette
@@ -13,7 +13,7 @@ from archy.ui.theme import palette
 #
 # Each value below is the inner SVG of a 24x24 symbol; elements carry
 # class="ico" (a 1.6px stroked line icon) or class="ico-fill" (a solid shape),
-# which _render_svg_icon turns into the requested color at render time.
+# which _TintEngine turns into the requested color when it paints.
 _ICON_SVG: dict[str, str] = {
     "search": '<circle class="ico" cx="11" cy="11" r="6.5"/><path class="ico" d="M20 20l-4.3-4.3"/>',  # noqa: E501
     "folder": '<path class="ico" d="M4 6.5c0-.83.67-1.5 1.5-1.5H10l1.6 2h7.4c.83 0 1.5.67 1.5 1.5v8.5c0 1.1-.9 2-2 2H5.5c-.83 0-1.5-.67-1.5-1.5z"/>',  # noqa: E501
@@ -97,7 +97,18 @@ _ICON_ALIASES: dict[str, str] = {
 _icon_cache: dict[tuple[str, int, str], QIcon] = {}
 
 
-def _render_svg_icon(inner: str, size: int, color: str) -> QIcon:
+def _token_for(color: str) -> str | None:
+    """The theme token currently drawn in ``color``, if any: an icon in that
+    colour follows the token when the appearance or accent changes."""
+    wanted = color.upper()
+    for name in palette.THEMABLE:
+        value = getattr(palette, name, "")
+        if isinstance(value, str) and value.upper() == wanted:
+            return name
+    return None
+
+
+def _svg_document(inner: str, color: str) -> bytes:
     body = inner.replace('class="ico-fill"', f'fill="{color}" stroke="none"')
     body = body.replace(
         'class="ico"',
@@ -105,39 +116,100 @@ def _render_svg_icon(inner: str, size: int, color: str) -> QIcon:
         'stroke-linecap="round" stroke-linejoin="round"',
     )
     body = body.replace("currentColor", color)
-    doc = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">{body}</svg>'
-    renderer = QSvgRenderer(QByteArray(doc.encode("utf-8")))
-    pixmap = QPixmap(size, size)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    renderer.render(painter)
-    painter.end()
-    return QIcon(pixmap)
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">{body}</svg>'.encode()
+
+
+class _TintEngine(QIconEngine):
+    """Draws a line icon in a colour that is looked up when it is painted, so
+    one QIcon re-tints itself after a switch between light and dark (or a new
+    accent). Each state (off/on) has a colour: a theme token name or a fixed
+    hex. Rendered pixmaps are cached per colour and pixel size."""
+
+    def __init__(self, inner: str, colors: dict[QIcon.State, str]) -> None:
+        super().__init__()
+        self._inner = inner
+        self._colors = colors
+        self._pixmaps: dict[tuple[str, int, int], QPixmap] = {}
+
+    def _color(self, mode: QIcon.Mode, state: QIcon.State) -> str:
+        if mode == QIcon.Mode.Disabled:
+            return palette.TEXT_DISABLED
+        spec = self._colors.get(state) or self._colors[QIcon.State.Off]
+        value = getattr(palette, spec, None) if not spec.startswith("#") else spec
+        return value if isinstance(value, str) and value else spec
+
+    def _render(self, width: int, height: int, color: str) -> QPixmap:
+        key = (color, width, height)
+        cached = self._pixmaps.get(key)
+        if cached is not None:
+            return cached
+        pixmap = QPixmap(max(1, width), max(1, height))
+        pixmap.fill(Qt.GlobalColor.transparent)
+        renderer = QSvgRenderer(QByteArray(_svg_document(self._inner, color)))
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        renderer.render(painter)
+        painter.end()
+        if len(self._pixmaps) > 16:
+            self._pixmaps.clear()
+        self._pixmaps[key] = pixmap
+        return pixmap
+
+    def paint(self, painter: QPainter, rect: QRect, mode: QIcon.Mode, state: QIcon.State) -> None:
+        ratio = painter.device().devicePixelRatioF() if painter.device() is not None else 1.0
+        pixmap = self._render(
+            round(rect.width() * ratio), round(rect.height() * ratio), self._color(mode, state)
+        )
+        painter.drawPixmap(rect, pixmap)
+
+    def pixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QPixmap:
+        return QPixmap(self._render(size.width(), size.height(), self._color(mode, state)))
+
+    def scaledPixmap(  # noqa: N802 - Qt override
+        self, size: QSize, mode: QIcon.Mode, state: QIcon.State, scale: float
+    ) -> QPixmap:
+        pixmap = QPixmap(
+            self._render(
+                round(size.width() * scale), round(size.height() * scale), self._color(mode, state)
+            )
+        )
+        pixmap.setDevicePixelRatio(scale)
+        return pixmap
+
+    def clone(self) -> QIconEngine:
+        return _TintEngine(self._inner, dict(self._colors))
+
+
+def _spec(color: str) -> str:
+    """What an icon remembers of its colour: the token it matches now, or the
+    fixed hex (a colour on an always-dark surface, such as the video bar)."""
+    return _token_for(color) or color
 
 
 def toggle_icon(name: str, size: int, off_color: str, on_color: str) -> QIcon:
     """An icon for a checkable button: ``off_color`` normally, ``on_color``
     while checked (so it stays visible on the accent fill)."""
-    icon = QIcon()
-    for color, state in ((off_color, QIcon.State.Off), (on_color, QIcon.State.On)):
-        pixmap = symbol_icon(name, size, color).pixmap(size, size)
-        icon.addPixmap(pixmap, QIcon.Mode.Normal, state)
-        icon.addPixmap(pixmap, QIcon.Mode.Active, state)
-    return icon
+    inner = _ICON_SVG.get(_ICON_ALIASES.get(name, name))
+    if inner is None:
+        return QIcon()
+    return QIcon(
+        _TintEngine(inner, {QIcon.State.Off: _spec(off_color), QIcon.State.On: _spec(on_color)})
+    )
 
 
 def symbol_icon(name: str, size: int = 18, color: str | None = None) -> QIcon:
-    """A QIcon rendered from the inline line-SVG icon set, tinted to a color."""
+    """A QIcon drawn from the inline line-SVG icon set, in a colour. A colour
+    that is a theme token (TEXT_SECONDARY, ACCENT, ...) follows that token when
+    the appearance changes."""
     key_name = _ICON_ALIASES.get(name, name)
     inner = _ICON_SVG.get(key_name)
     if inner is None:
         return QIcon()
-    color = color or palette.TEXT_SECONDARY
-    key = (key_name, size, color)
+    spec = _spec(color or palette.TEXT_SECONDARY)
+    key = (key_name, size, spec)
     cached = _icon_cache.get(key)
     if cached is not None:
         return cached
-    icon = _render_svg_icon(inner, size, color)
+    icon = QIcon(_TintEngine(inner, {QIcon.State.Off: spec}))
     _icon_cache[key] = icon
     return icon

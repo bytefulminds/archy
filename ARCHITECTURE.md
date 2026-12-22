@@ -206,20 +206,24 @@ third-party components with their licenses, and the notices text built from
   - `constants.py` - tunables and fixed data (size limits, category list, labels).
   - `chrome.py` - small frameless-window helpers (`FullscreenWindow`, `DragBar`,
     `ResizeGrip`) that take callbacks and hold no window state.
-- `theme/` - the Soft Depth look, as a package:
-  - `palette.py` - colours (fixed tokens + the runtime accent) and `set_accent`.
-  - `icons.py` - the inline-SVG icon set and `symbol_icon`.
-  - `stylesheet.py` - the big QSS builder for all the chrome.
-  - `fonts.py` - loads the three bundled fonts.
+- `theme/` - the platform-style look, light and dark, as a package:
+  - `palette.py` - the tokens of both appearances, `set_mode`, `set_accent`,
+    contrast helpers.
+  - `icons.py` - the inline-SVG icon set and `symbol_icon` (icons re-tint
+    themselves, see Theme below).
+  - `stylesheet.py` - the QSS builder for all the chrome.
+  - `fonts.py` - the system font as the interface font, and the bundled mono
+    font.
   - Use it as `from archy.ui import theme` then `theme.ACCENT`,
     `theme.symbol_icon(...)`, `theme.stylesheet()`. Colour tokens are served live
     (see Theme, below).
 - `archive_model.py` - the Qt model/proxy that feed the table and grids from the
   `TreeNode` of the current folder.
-- `grid_delegate.py` - custom painting for the thumbnail tiles.
+- `grid_delegate.py` - custom painting for the thumbnail tiles (picture fitted in
+  a square box, name and size under it, selection per platform).
 - `image_view.py` - the zoom/pan image viewer.
 - `settings.py` (`Settings`, a typed `QSettings` wrapper) and
-  `settings_dialog.py` (the Soft Depth settings screen).
+  `settings_dialog.py` (the settings screen).
 - `widgets.py` - reusable custom controls (`SoftComboBox`, `SoftToggle`).
 - `soft_dialog.py` - the frameless themed dialog base + confirm/prompt/message
   helpers.
@@ -362,7 +366,30 @@ a seekable QIODevice that decrypts on demand (video player, PDF viewer).
 and cleanup (on exit if enabled, "Nu opruimen", and leftovers of earlier
 sessions, which are unreadable anyway because their key is gone).
 
-## Theme and the runtime accent
+## Theme: light, dark and the runtime accent
+
+`palette.py` holds the tokens of two appearances. New code uses the semantic
+tokens of the platform-style design (`WIN`, `SIDEBAR`, `CONTENT`, `INSPECTOR`,
+`WELL`, `RAISED`, `HOVER`, `SEP`, `SEL_BOX`, `TEXT_*`, `ACCENT`, `ACCENT_ON`,
+`ACCENT_TEXT`); the older names (`BASE`, `SURFACE`, `ELEVATED`, `_GLASS`, ...)
+are aliases of them. `theme.apply(app, appearance)` and
+`theme.set_appearance(appearance)` take the setting (`system`, `light`,
+`dark`): `resolve_mode` asks `QStyleHints.colorScheme()` for "system", and
+`watch_system` follows the OS when it switches. In the light appearance the
+accent is darkened until white text on it reads (4.5:1); `ACCENT_TEXT` is the
+accent as text or icon on a surface. `tests/test_theme.py` checks the contrast
+of every text token on every surface, for any accent.
+
+Icons follow the appearance by themselves: `symbol_icon(name, size, color)`
+remembers which token the colour is (`TEXT_SECONDARY`, `ACCENT`, ...) and its
+`QIconEngine` (`_TintEngine`) draws it in that token's current value at paint
+time; a colour that is no token (the white of the always-dark video bar) stays
+fixed. Syntax colours (`services/text_view.py`) have a dark and a light set;
+the shared rule formats are re-tinted when a highlighter is attached after a
+switch, and the window rebuilds a shown text preview on a switch.
+
+The interface font is the system font (SF Pro, Segoe UI, the desktop's font),
+13 px; only JetBrains Mono is bundled, for code, text and a few numbers.
 
 The accent colours are user-configurable at runtime. `theme.set_accent(primary,
 secondary)` recomputes the accent tokens (hover/pressed/on-text/selection tint

@@ -273,7 +273,8 @@ make thumbnails.
 
 Open the settings with the gear in the top bar or **Ctrl+,**:
 
-- **General:** language, start view, preview fit, compact rows, accent colours,
+- **General:** language, appearance (follow the system, light or dark), start
+  view, preview fit, compact rows, accent colours,
   whether to remember the window size and position, and whether to check for
   a new version when Archy starts (with a *Check now* button).
 - **Temporary files:** the work mode, the location and cleaning up.
@@ -434,5 +435,5 @@ the video thumbnails, and for the Office previews
 [mammoth](https://github.com/mwilliamson/python-mammoth),
 [python-pptx](https://github.com/scanny/python-pptx) and
 [openpyxl](https://openpyxl.readthedocs.io).
-The interface uses the Inter, Sora and JetBrains Mono fonts (SIL Open Font
-License).
+The interface uses the system font of your computer; text and code previews use
+the JetBrains Mono font (SIL Open Font License).

@@ -68,6 +68,8 @@ _DEFAULTS = {
     "res/threads": 0,
     "theme/accent": DEFAULT_ACCENT,
     "theme/accent2": DEFAULT_ACCENT2,
+    # "system" (follow macOS / Windows / the desktop) | "light" | "dark"
+    "theme/appearance": "system",
     # Ask GitLab for a newer version at start-up: "ask" (not decided yet: the
     # first start asks) | "on" | "off". The version the user chose to skip.
     "updates/check": "ask",
@@ -213,6 +215,11 @@ class Settings:
             video_memory_bytes=opt("res/video_mb", mb),
             threads=self.res_int("res/threads") or None,
         )
+
+    @property
+    def appearance(self) -> str:
+        value = str(self._get("theme/appearance") or "system")
+        return value if value in ("system", "light", "dark") else "system"
 
     @property
     def accent(self) -> str:

@@ -71,22 +71,22 @@ def test_text_kinds(name: str, kind: str) -> None:
 
 def test_json_keys_and_values_have_their_own_colours() -> None:
     _w, edit = _view("x.json", '{"name": "Archy", "size": 12, "ok": true, "none": null}')
-    assert _color(edit, 0, 2) == text_view._KEY.upper()  # "name"
-    assert _color(edit, 0, 11) == text_view._STRING.upper()  # "Archy"
-    assert _color(edit, 0, 26) == text_view._NUMBER.upper()  # 12
-    assert _color(edit, 0, 38) == text_view._KEYWORD.upper()  # true
+    assert _color(edit, 0, 2) == text_view._colour(text_view._KEY).upper()  # "name"
+    assert _color(edit, 0, 11) == text_view._colour(text_view._STRING).upper()  # "Archy"
+    assert _color(edit, 0, 26) == text_view._colour(text_view._NUMBER).upper()  # 12
+    assert _color(edit, 0, 38) == text_view._colour(text_view._KEYWORD).upper()  # true
 
 
 def test_yaml_and_toml() -> None:
     _w, yaml = _view("x.yaml", "name: Archy  # comment\nitems:\n  - 3\n")
-    assert _color(yaml, 0, 0) == text_view._KEY.upper()
-    assert _color(yaml, 0, 15) == text_view._COMMENT.upper()
-    assert _color(yaml, 2, 4) == text_view._NUMBER.upper()
+    assert _color(yaml, 0, 0) == text_view._colour(text_view._KEY).upper()
+    assert _color(yaml, 0, 15) == text_view._colour(text_view._COMMENT).upper()
+    assert _color(yaml, 2, 4) == text_view._colour(text_view._NUMBER).upper()
     _w, toml = _view("x.toml", '[tool.archy]\nname = "Archy"\nfast = true\n')
-    assert _color(toml, 0, 2) == text_view._SECTION.upper()
-    assert _color(toml, 1, 0) == text_view._KEY.upper()
-    assert _color(toml, 1, 9) == text_view._STRING.upper()
-    assert _color(toml, 2, 8) == text_view._KEYWORD.upper()
+    assert _color(toml, 0, 2) == text_view._colour(text_view._SECTION).upper()
+    assert _color(toml, 1, 0) == text_view._colour(text_view._KEY).upper()
+    assert _color(toml, 1, 9) == text_view._colour(text_view._STRING).upper()
+    assert _color(toml, 2, 8) == text_view._colour(text_view._KEYWORD).upper()
 
 
 def test_css_selectors_properties_and_values() -> None:
@@ -104,32 +104,36 @@ def test_css_selectors_properties_and_values() -> None:
     )
     _w, edit = _view("site.css", css)
     color = lambda line, col: _color(edit, line, col)  # noqa: E731
-    assert color(0, 3) == color(1, 5) == text_view._COMMENT.upper()  # a comment over 2 lines
-    assert color(2, 1) == text_view._KEYWORD.upper()  # @media
-    assert color(3, 3) == text_view._SECTION.upper()  # .card
-    assert color(3, 9) == text_view._KEY.upper()  # :hover
-    assert color(3, 20) == text_view._TAG.upper()  # a
-    assert color(4, 5) == text_view._KEY.upper()  # color
-    assert color(4, 12) == text_view._NUMBER.upper()  # #ff8800
-    assert color(4, 21) == text_view._KEYWORD.upper()  # !important
-    assert color(5, 10) == text_view._NUMBER.upper()  # 12px
-    assert color(5, 21) == text_view._STRING.upper()  # "Inter"
-    assert color(5, 30) == text_view._STRING.upper()  # sans-serif
-    assert color(6, 13) == text_view._SECTION.upper()  # calc(
-    assert color(6, 29) == text_view._STRING.upper()  # auto, the last value without ;
-    assert color(9, 0) == text_view._TAG.upper()  # h1
-    assert color(9, 6) == text_view._KEY.upper()  # --gap
+    assert (
+        color(0, 3) == color(1, 5) == text_view._colour(text_view._COMMENT).upper()
+    )  # a comment over 2 lines
+    assert color(2, 1) == text_view._colour(text_view._KEYWORD).upper()  # @media
+    assert color(3, 3) == text_view._colour(text_view._SECTION).upper()  # .card
+    assert color(3, 9) == text_view._colour(text_view._KEY).upper()  # :hover
+    assert color(3, 20) == text_view._colour(text_view._TAG).upper()  # a
+    assert color(4, 5) == text_view._colour(text_view._KEY).upper()  # color
+    assert color(4, 12) == text_view._colour(text_view._NUMBER).upper()  # #ff8800
+    assert color(4, 21) == text_view._colour(text_view._KEYWORD).upper()  # !important
+    assert color(5, 10) == text_view._colour(text_view._NUMBER).upper()  # 12px
+    assert color(5, 21) == text_view._colour(text_view._STRING).upper()  # "Inter"
+    assert color(5, 30) == text_view._colour(text_view._STRING).upper()  # sans-serif
+    assert color(6, 13) == text_view._colour(text_view._SECTION).upper()  # calc(
+    assert (
+        color(6, 29) == text_view._colour(text_view._STRING).upper()
+    )  # auto, the last value without ;
+    assert color(9, 0) == text_view._colour(text_view._TAG).upper()  # h1
+    assert color(9, 6) == text_view._colour(text_view._KEY).upper()  # --gap
 
 
 def test_rainbow_csv_follows_quotes_and_line_breaks() -> None:
     text = 'name;city;note\nMark;Wijchen;"has; a\nline break";x\nCinzia;Nijmegen;plain\n'
     assert text_view.sniff_delimiter(text) == ";"
     _w, edit = _view("x.csv", text)
-    first, second, third = (c.upper() for c in text_view._RAINBOW[:3])
+    first, second, third = (text_view._colour(c).upper() for c in text_view._RAINBOW[:3])
     assert _color(edit, 0, 0) == first and _color(edit, 0, 5) == second
     assert _color(edit, 1, 14) == third  # "has; a - the ; inside quotes is no column
     assert _color(edit, 2, 0) == third  # the quoted field continues on the next line
-    assert _color(edit, 2, 12) == text_view._RAINBOW[3].upper()  # x: column 4
+    assert _color(edit, 2, 12) == text_view._colour(text_view._RAINBOW[3]).upper()  # x: column 4
     assert _color(edit, 3, 7) == second  # a new record starts at column 1 again
 
 
@@ -142,13 +146,13 @@ def test_delimiter_sniffing() -> None:
 def test_markup_and_markdown_source_colours() -> None:
     _w, html = _view("x.html", '<a href="x.html">link</a> <!-- one\ntwo -->')
     text_view._show_source["html"] = True
-    assert _color(html, 0, 1) == text_view._TAG.upper()
-    assert _color(html, 0, 3) == text_view._KEY.upper()  # href
-    assert _color(html, 0, 8) == text_view._STRING.upper()  # "x.html"
-    assert _color(html, 1, 1) == text_view._COMMENT.upper()  # comment continues
+    assert _color(html, 0, 1) == text_view._colour(text_view._TAG).upper()
+    assert _color(html, 0, 3) == text_view._colour(text_view._KEY).upper()  # href
+    assert _color(html, 0, 8) == text_view._colour(text_view._STRING).upper()  # "x.html"
+    assert _color(html, 1, 1) == text_view._colour(text_view._COMMENT).upper()  # comment continues
     _w, md = _view("x.md", "# Title\n```\n# not a heading\n```\ntext\n")
-    assert _color(md, 0, 2) == text_view._HEADING.upper()
-    assert _color(md, 2, 2) == text_view._STRING.upper()  # inside the code fence
+    assert _color(md, 0, 2) == text_view._colour(text_view._HEADING).upper()
+    assert _color(md, 2, 2) == text_view._colour(text_view._STRING).upper()  # inside the code fence
 
 
 def test_markdown_renders_and_switches_to_source() -> None:
@@ -339,3 +343,18 @@ def test_html_loads_stylesheets_and_images_from_the_archive_only() -> None:
     assert color == "#00aa00"  # the archive's stylesheet applied
     assert "css/site.css" in asked and "img/a.png" in asked
     assert not any("x.test" in path for path in asked)  # never asked for remote
+
+
+def test_syntax_colours_follow_the_appearance() -> None:
+    # The same rule format is re-tinted when the appearance changes, so a
+    # preview built after the switch reads on the light background too.
+    from archy.ui.theme import palette
+
+    try:
+        palette.set_mode("light")
+        _w, edit = _view("y.json", '{"name": 1}')
+        assert _color(edit, 0, 2) == text_view._COLOURS["light"]["key"].upper()
+    finally:
+        palette.set_mode("dark")
+    _w, edit = _view("z.json", '{"name": 1}')
+    assert _color(edit, 0, 2) == text_view._COLOURS["dark"]["key"].upper()
