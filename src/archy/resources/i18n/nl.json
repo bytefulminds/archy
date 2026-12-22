@@ -459,6 +459,7 @@
     "grab.choose_folder": "Map voor framegrabs (dit archief kan niet worden aangepast)",
     "grab.failed": "Het frame kon niet worden opgeslagen: {error}",
     "grab.encode_failed": "de afbeelding kon niet worden gemaakt",
-    "grab.no_frame": "Nog geen frame om vast te leggen: speel de video eerst af of stap naar een frame."
+    "grab.no_frame": "dit frame kon niet uit de video gelezen worden",
+    "grab.working": "Frame vastleggen..."
   }
 }

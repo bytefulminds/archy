@@ -112,8 +112,11 @@ third-party components with their licenses, and the notices text built from
   `_VideoStage` (a QScrollArea around the QVideoWidget): fitted, or at its
   decoded size (QVideoSink.videoSize) with hand-drag panning; a click toggles,
   the wheel goes to the container for frame steps. Its camera button emits
-  `_VideoContainer.frame_grabbed` with the sink's current frame (a QImage at
-  the decoded size, or None before the first frame).
+  `_VideoContainer.grab_requested` with the player's position only; the
+  player's own frame is never read back (on macOS it is a GPU frame, and
+  `QVideoFrame.toImage()` on it crashed the app). `_zx_grab_source` opens a
+  second, seekable copy of the video for the grab (`_BytesReader` over the
+  in-memory bytes, or the file).
 - `frame_grab.py` - Qt-free naming of frame grabs (`clip_framegrab_<n>.png`,
   the number after the highest already in the folder).
 - `text_decode.py` - decode bytes to text with charset fallback.
@@ -523,8 +526,12 @@ inherits from. This keeps each area easy to find and read without a
 - `selection.py` (`SelectionMixin`) - selection state and double-click handling.
 - `search.py` (`SearchMixin`) - in-folder and whole-archive search.
 - `editing.py` (`EditingMixin`) - add / delete / rename and drag-drop.
-- `frame_grab.py` (`FrameGrabMixin`) - frame grabs from the video preview,
-  encoded to PNG in memory. A writable archive gets the grab staged next to
+- `frame_grab.py` (`FrameGrabMixin`) - frame grabs from the video preview: on
+  a worker thread, PyAV decodes the frame at the player's position again from
+  a fresh source (the preview's `_zx_grab_source`, a second `open_stream` for
+  a streamed video, or a new reader over the temp blob), in software and
+  upright (`thumbnail_loader.decode_video_frame_at`), and encodes it to PNG in
+  memory. A writable archive gets the grab staged next to
   the video (`write_bytes`); the list is then updated with `_preview_frozen`
   set, so the preview is not rebuilt and no new folder context starts
   (`begin_folder` would drop the buffer or temp blob the video plays from).

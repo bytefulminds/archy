@@ -132,7 +132,7 @@ the seek bar or click on it, and step frame by frame with the scroll wheel
 while paused. Like a photo, a video is fitted to the pane: click it (or the
 magnifier under it) to see it at 100%, drag it around with the hand, and click
 again to fit it back. The camera button grabs the frame on screen as a PNG at
-the video's full resolution (play the video or step to a frame first). It is
+the video's full resolution, also while it plays or before you start it. It is
 added next to the video as `clip_framegrab_1.png`, then `_2` and so on, and
 kept when you save the archive; the video stays where it was. An archive that
 cannot be changed (RAR, a locked or nested archive) asks once for a folder,

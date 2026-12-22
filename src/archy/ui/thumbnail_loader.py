@@ -136,15 +136,56 @@ def _decode_video_frame(data: object) -> QImage | None:
                     break
             if last is None:
                 return None
-            rgb = last.to_rgb()
-            plane = rgb.planes[0]
-            # line_size is the (possibly padded) row stride; QImage honours it.
-            image = QImage(
-                bytes(plane), rgb.width, rgb.height, plane.line_size, QImage.Format.Format_RGB888
-            ).copy()
-            return _upright(image, _video_rotation(last, stream))
+            return _frame_image(last, stream)
     except Exception:  # noqa: BLE001 - undecodable prefix just gets no thumbnail
         return None
+
+
+def decode_video_frame_at(source: object, position_ms: int) -> QImage | None:
+    """The frame a player shows at ``position_ms``: the last one that starts at
+    or before it, at the video's own resolution and upright. ``source`` is a
+    seekable file-like object. Decoded in software by PyAV, off the player:
+    the player's own frames may live on the GPU (VideoToolbox on macOS), and
+    copying those back crashed. None if PyAV is missing or nothing decodes."""
+    try:
+        import av
+    except Exception:  # noqa: BLE001 - optional dependency
+        return None
+    try:
+        with av.open(source) as container:
+            stream = container.streams.video[0]
+            stream.thread_type = "AUTO"
+            base = stream.time_base
+            start = float(stream.start_time * base) if stream.start_time and base else 0.0
+            target = start + max(0, position_ms) / 1000.0
+            if position_ms > 0 and base:
+                # The keyframe at or before the target; decode on from there.
+                container.seek(int(target / base), stream=stream, backward=True)
+            chosen = None
+            for frame in container.decode(stream):
+                at = frame.time
+                if at is None or at <= target + 0.0005:
+                    chosen = frame
+                    continue
+                if chosen is None:
+                    chosen = frame  # the seek landed past the target
+                break
+            if chosen is None:
+                return None
+            return _frame_image(chosen, stream)
+    except Exception:  # noqa: BLE001 - an undecodable video gives no frame
+        return None
+
+
+def _frame_image(frame: object, stream: object) -> QImage:
+    """A decoded PyAV frame as an upright RGB QImage (its own copy)."""
+    rgb = frame.to_rgb()  # type: ignore[attr-defined]
+    plane = rgb.planes[0]
+    # line_size is the (possibly padded) row stride; QImage honours it.
+    image = QImage(
+        bytes(plane), rgb.width, rgb.height, plane.line_size, QImage.Format.Format_RGB888
+    ).copy()
+    return _upright(image, _video_rotation(frame, stream))
 
 
 def _video_rotation(frame: object, stream: object) -> int:

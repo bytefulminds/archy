@@ -1,18 +1,33 @@
 from __future__ import annotations
 
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QBuffer, QIODevice, Qt
-from PySide6.QtGui import QGuiApplication, QImage
+from PySide6.QtCore import QBuffer, QIODevice, QObject, Signal
+from PySide6.QtGui import QImage
 
 from archy.core import ArchiveError
 from archy.i18n import tr
 from archy.services.frame_grab import grab_name
 from archy.ui import soft_dialog
+from archy.ui.thumbnail_loader import decode_video_frame_at
+
+
+class _GrabRelay(QObject):
+    """Brings a grab decoded on a worker thread back to the window's thread:
+    (video path, PNG bytes or None)."""
+
+    done = Signal(str, object)
 
 
 class FrameGrabMixin:
     """Frame grabs from the video preview: the frame on screen as a PNG.
+
+    The preview only sends the player's position; the frame is decoded again
+    from the video on a worker thread (PyAV, in software, at the video's own
+    resolution and upright), so the player is never touched and the window
+    does not stall on a 4K frame.
 
     In an archive that can be edited, the grab is added next to the video as an
     unsaved change (Save keeps it). In one that cannot (RAR, a locked or nested
@@ -23,27 +38,53 @@ class FrameGrabMixin:
     Mixin for :class:`MainWindow`; relies on attributes/methods defined there.
     """
 
-    def _bind_frame_grab(self, widget: object, node: object) -> None:
-        """Route the grabs of a freshly shown video preview to this window."""
-        signal = getattr(widget, "frame_grabbed", None)
+    def _bind_frame_grab(
+        self, widget: object, node: object, opener: Callable[[], object] | None = None
+    ) -> None:
+        """Route the grabs of a freshly shown video preview to this window.
+        ``opener`` opens a fresh, seekable copy of the video; without one the
+        preview's own (``_zx_grab_source``) is used."""
+        signal = getattr(widget, "grab_requested", None)
         path = getattr(node, "path", None)
-        if signal is None or not path or not hasattr(widget, "_zx_grab"):
+        opener = opener or getattr(widget, "_zx_grab_source", None)
+        if signal is None or not path or opener is None:
             return
-        signal.connect(lambda image, video=path: self._save_frame_grab(video, image))
+        signal.connect(
+            lambda ms, video=path, open_=opener: self._start_frame_grab(video, open_, ms)
+        )
 
-    def _save_frame_grab(self, video_path: str, image: QImage | None) -> None:
+    def _start_frame_grab(self, video_path: str, opener: Callable[[], object], ms: int) -> None:
         if self._backend is None:
             return
-        if image is None:
-            self._grab_message(tr("grab.no_frame"))
+        relay = getattr(self, "_grab_relay", None)
+        if relay is None:
+            relay = self._grab_relay = _GrabRelay(self)  # type: ignore[arg-type]
+            relay.done.connect(self._finish_frame_grab)
+        self._set_status(tr("grab.working"))
+
+        def work() -> None:
+            data = None
+            try:
+                source = opener()
+                try:
+                    image = decode_video_frame_at(source, ms)
+                finally:
+                    close = getattr(source, "close", None)
+                    if callable(close):
+                        close()
+                if image is not None and not image.isNull():
+                    data = _png_bytes(image)
+            except Exception:  # noqa: BLE001 - reported as a failed grab
+                data = None
+            relay.done.emit(video_path, data)
+
+        threading.Thread(target=work, name="archy-frame-grab", daemon=True).start()
+
+    def _finish_frame_grab(self, video_path: str, data: object) -> None:
+        if self._backend is None:
             return
-        QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            data = _png_bytes(image)
-        finally:
-            QGuiApplication.restoreOverrideCursor()
-        if data is None:
-            self._grab_message(tr("grab.failed", error=tr("grab.encode_failed")))
+        if not isinstance(data, bytes):
+            self._grab_message(tr("grab.failed", error=tr("grab.no_frame")))
             return
         if self._can_edit():
             self._grab_into_archive(video_path, data)

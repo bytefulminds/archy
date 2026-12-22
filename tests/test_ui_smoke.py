@@ -2037,41 +2037,41 @@ def test_a_video_shows_at_100_percent_and_drags_like_a_photo() -> None:
     widget.close()
 
 
-def _shown_video(window, timeout: float = 15.0):  # noqa: ANN001, ANN202
-    """The video preview, played until it shows a frame and paused there."""
+def _wait_for(ready, timeout: float = 15.0) -> None:  # noqa: ANN001
     import time
 
-    from PySide6.QtMultimedia import QMediaPlayer
     from PySide6.QtWidgets import QApplication
 
-    def wait(ready) -> None:  # noqa: ANN001
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline and not ready():
-            QApplication.processEvents()
-            time.sleep(0.01)
-        assert ready()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and not ready():
+        QApplication.processEvents()
+        time.sleep(0.01)
+    assert ready()
+
+
+def _shown_video(window):  # noqa: ANN001, ANN202
+    """The video preview, once the player has opened the video."""
 
     def shown():  # noqa: ANN202
         item = window._preview_layout.itemAt(0)
         widget = item.widget() if item is not None else None
-        return widget if hasattr(widget, "_video_stage") else None
+        return widget if hasattr(widget, "_zx_grab") else None
 
-    wait(lambda: shown() is not None)
-    widget = shown()
-    sink = widget._video_stage.widget().videoSink()
-    assert widget._zx_grab() is None and not sink.videoFrame().isValid()  # nothing yet
-    widget._zx_toggle()  # play
-    wait(lambda: sink.videoFrame().isValid())
-    widget._zx_toggle()  # pause, on that frame
-    state = QMediaPlayer.PlaybackState.PausedState
-    wait(lambda: widget._video_player.playbackState() == state)
-    return widget
+    _wait_for(lambda: shown() is not None and shown()._video_player.duration() > 0)
+    return shown()
 
 
-@pytest.mark.parametrize("kind", ["zip", "7z"])
+def _seek(video, ms: int) -> None:  # noqa: ANN001
+    video._video_player.setPosition(ms)
+    _wait_for(lambda: video._video_player.position() == ms)
+
+
+@pytest.mark.parametrize("kind", ["zip", "7z", "7z-store"])
 def test_a_frame_grab_goes_next_to_the_video(tmp_path, kind) -> None:  # noqa: ANN001
     # clip.mp4 -> clip_framegrab_1.png, then _2, in the video's folder, as
     # unsaved changes; the video stays as it is (same player, not reloaded).
+    # The grab is the frame at the player's position, before any play too;
+    # "7z-store" plays (and grabs) from a stream instead of from memory.
     import zipfile
 
     av = pytest.importorskip("av")
@@ -2088,7 +2088,8 @@ def test_a_frame_grab_goes_next_to_the_video(tmp_path, kind) -> None:  # noqa: A
             zf.write(clip, "films/clip.mp4")
             zf.writestr("films/clip_framegrab_4.png", b"an older grab")
     else:
-        with py7zr.SevenZipFile(archive, "w") as z:
+        filters = [{"id": py7zr.FILTER_COPY}] if kind == "7z-store" else None
+        with py7zr.SevenZipFile(archive, "w", filters=filters) as z:
             z.write(clip, "films/clip.mp4")
     app = _app()
     window = MainWindow()
@@ -2098,11 +2099,22 @@ def test_a_frame_grab_goes_next_to_the_video(tmp_path, kind) -> None:  # noqa: A
     window._select_path("films/clip.mp4")
     video = _shown_video(window)
     player = video._video_player
-    video._zx_grab()
-    video._zx_grab()
-    app.processEvents()
     first = 5 if kind == "zip" else 1
-    names = {e.path for e in window._backend.list_effective_entries()}
+
+    def grabs() -> set[str]:
+        return {
+            e.path
+            for e in window._backend.list_effective_entries()
+            if e.path.startswith("films/clip_framegrab_")
+        }
+
+    before = grabs()
+    video._zx_grab()  # at 0:00, never played: the first frame
+    _wait_for(lambda: len(grabs()) == len(before) + 1)
+    _seek(video, 600)  # frame 15 of the 25 (0.60 s)
+    video._zx_grab()
+    _wait_for(lambda: len(grabs()) == len(before) + 2)
+    names = grabs()
     assert {f"films/clip_framegrab_{first}.png", f"films/clip_framegrab_{first + 1}.png"} <= names
     assert window._preview_layout.itemAt(0).widget() is video  # still the same preview
     assert video._video_player is player
@@ -2118,6 +2130,15 @@ def test_a_frame_grab_goes_next_to_the_video(tmp_path, kind) -> None:  # noqa: A
     )
     image = QImage.fromData(window._backend.read_bytes(entry))
     assert (image.width(), image.height()) == (64, 48)
+    later = next(
+        e
+        for e in window._backend.list_entries()
+        if e.path == f"films/clip_framegrab_{first + 1}.png"
+    )
+    frame15 = QImage.fromData(window._backend.read_bytes(later))
+    # The tiny video's frame i is grey level i * 8: 0 first, 120 at frame 15.
+    assert image.pixelColor(32, 24).red() < 12
+    assert abs(frame15.pixelColor(32, 24).red() - 120) < 12
     window.close()  # the save already replaced the preview (and released the video)
 
 
@@ -2143,7 +2164,7 @@ def test_a_frame_grab_from_a_read_only_archive_goes_to_a_folder(tmp_path, monkey
     monkeypatch.setattr(
         QFileDialog, "getExistingDirectory", lambda *a, **k: asked.append(1) or str(out)
     )
-    app = _app()
+    _app()
     window = MainWindow()
     window.show()
     _open(window, archive)
@@ -2151,8 +2172,9 @@ def test_a_frame_grab_from_a_read_only_archive_goes_to_a_folder(tmp_path, monkey
     window._select_path("clip.mp4")
     video = _shown_video(window)
     video._zx_grab()
+    _wait_for(lambda: len(list(out.iterdir())) == 2)
     video._zx_grab()
-    app.processEvents()
+    _wait_for(lambda: len(list(out.iterdir())) == 3)
     assert asked == [1]
     assert sorted(p.name for p in out.iterdir()) == [
         "clip_framegrab_1.png",

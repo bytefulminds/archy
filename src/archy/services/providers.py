@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import io
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QIODevice, QObject, QPoint, QSize, Qt, Signal
@@ -24,6 +25,40 @@ from archy.ui import theme
 from archy.ui.image_view import ImageView
 
 
+class _BytesReader(io.RawIOBase):
+    """A seekable, read-only file over a memoryview: the video bytes the
+    player plays from, read a second time without copying them."""
+
+    def __init__(self, view: memoryview) -> None:
+        super().__init__()
+        self._view = view
+        self._pos = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:  # noqa: ANN001 - a writable buffer
+        chunk = self._view[self._pos : self._pos + len(buffer)]
+        size = len(chunk)
+        buffer[:size] = chunk
+        self._pos += size
+        return size
+
+    def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
+        if whence == io.SEEK_CUR:
+            offset += self._pos
+        elif whence == io.SEEK_END:
+            offset += len(self._view)
+        self._pos = max(0, offset)
+        return self._pos
+
+    def tell(self) -> int:
+        return self._pos
+
+
 class _VideoContainer(QWidget):
     """The video preview's root widget. It is focusable so the keyboard reaches
     it: Space toggles play/pause, and while paused the mouse wheel steps
@@ -31,11 +66,11 @@ class _VideoContainer(QWidget):
     callbacks below; the mouse wheel works whenever the pointer is over the
     video, focus or not.
 
-    ``frame_grabbed`` carries the frame on screen (a QImage at the video's own
-    resolution) when the user grabs it, or None when no frame is shown yet;
-    the window decides where it goes."""
+    ``grab_requested`` carries the player's position (ms) when the user grabs
+    the frame; ``_zx_grab_source`` (when set) opens a fresh, seekable copy of
+    the video to decode that frame from. The window decodes and stores it."""
 
-    frame_grabbed = Signal(object)
+    grab_requested = Signal(int)
 
     def __init__(self) -> None:
         super().__init__()
@@ -661,9 +696,11 @@ def _build_video(
         buffer.open(QBuffer.OpenModeFlag.ReadOnly)
         player.setSourceDevice(buffer)
         container._video_bytes = byte_array  # type: ignore[attr-defined]
+        container._zx_grab_source = lambda: _BytesReader(memoryview(byte_array))  # type: ignore[attr-defined]
         container._video_buffer = buffer  # type: ignore[attr-defined]
     else:
         player.setSource(QUrl.fromLocalFile(str(source)))
+        container._zx_grab_source = lambda: Path(source).open("rb")  # type: ignore[attr-defined, arg-type]  # noqa: SIM115 - closed by the grab
 
     # Controls styled to match the image stage: a glass pill with line-SVG icon
     # buttons (rewind 10s / play-pause / forward 10s), a teal seek slider and a
@@ -700,18 +737,11 @@ def _build_video(
         grab_button.setToolTip(tr("preview.video_grab"))
 
         def grab_frame() -> None:
-            # The frame the sink holds is the one on screen, playing or paused,
-            # at the video's own resolution (not the size it is shown at).
-            # Before the first play (or after the end) there is none: then
-            # None goes out, so the window can say what to do.
-            image = None
-            with contextlib.suppress(Exception):
-                frame = video.videoSink().videoFrame()
-                if frame.isValid():
-                    image = frame.toImage()
-            if image is not None and image.isNull():
-                image = None
-            container.frame_grabbed.emit(image)
+            # Only the position goes out: the frame is decoded again from the
+            # file (see thumbnail_loader.decode_video_frame_at). The player's
+            # own frame is never read back: on macOS it is a GPU picture, and
+            # QVideoFrame.toImage() on it brought the app down.
+            container.grab_requested.emit(int(player.position()))
 
         grab_button.clicked.connect(grab_frame)
         container._zx_grab = grab_frame  # type: ignore[attr-defined]

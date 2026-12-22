@@ -749,7 +749,9 @@ class PreviewMixin:
         device = ReaderDevice(stream, stream.size)
         widget = build_preview_widget_from_device(node.name, device)
         self._set_preview_widget(widget, full_bleed=kind is PreviewKind.PDF)
-        self._bind_frame_grab(widget, node)
+        # A grab reads the video through a second stream of its own.
+        backend, entry = self._backend, node.entry
+        self._bind_frame_grab(widget, node, lambda: backend.open_stream(entry))
         self._temp.clear_preview()  # a previously spilled preview is no longer shown
         return True
 
@@ -911,7 +913,8 @@ class PreviewMixin:
         device = EncryptedBlobDevice(self._temp.store, blob)
         widget = build_preview_widget_from_device(node.name, device)
         self._set_preview_widget(widget, full_bleed=full_bleed)
-        self._bind_frame_grab(widget, node)
+        store = self._temp.store
+        self._bind_frame_grab(widget, node, lambda: store.open(blob))
         # Make it visible where this preview comes from. Stays until the next
         # selection (which resets the status in _preview_node).
         self._set_status(tr("status.shown_from_temp"))
