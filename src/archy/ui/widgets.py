@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QLabel
+from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QLabel, QSizePolicy
 
 from archy.ui import theme
 
@@ -133,3 +133,48 @@ class IconLabel(QLabel):
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
         painter = QPainter(self)
         self._icon.paint(painter, self.rect())
+
+
+class ElidedLabel(QLabel):
+    """A label that shortens its text ("holi…2026.zip") when there is not
+    room for all of it, with the whole text in the tooltip. It asks for the
+    width of the whole text and can shrink to its minimum width."""
+
+    def __init__(self, text: str = "", mode=Qt.TextElideMode.ElideMiddle) -> None:  # noqa: ANN001
+        super().__init__()
+        self._mode = mode
+        self._full = text
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(20)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
+        self._full = text
+        self._elide()
+        self.updateGeometry()
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        hint = super().sizeHint()
+        margins = self.contentsMargins()
+        width = self.fontMetrics().horizontalAdvance(self._full) + margins.left() + margins.right()
+        return QSize(width + 2, hint.height())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        return QSize(self.minimumWidth(), super().minimumSizeHint().height())
+
+    def full_text(self) -> str:
+        return self._full
+
+    def text(self) -> str:  # the whole name, also for callers and tests
+        return self._full
+
+    def resizeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self) -> None:
+        metrics = self.fontMetrics()
+        width = max(self.width(), 20)
+        shown = metrics.elidedText(self._full, self._mode, width)
+        super().setText(shown)
+        self.setToolTip(self._full if shown != self._full else "")

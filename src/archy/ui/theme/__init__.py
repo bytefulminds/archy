@@ -97,6 +97,11 @@ def apply(app: object, appearance: str = "system") -> None:
     load_fonts()
     app.setFont(interface_font())
     app.setStyle("Fusion")  # consistent base across platforms for our palette
+    # Menus without icons, as on macOS: some actions have one and most do not,
+    # which made the menus uneven.
+    from PySide6.QtCore import Qt
+
+    app.setAttribute(Qt.ApplicationAttribute.AA_DontShowIconsInMenus, True)
     _tell_system(appearance)
     set_mode(resolve_mode(appearance))
     app.setPalette(app_palette())

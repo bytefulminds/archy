@@ -69,11 +69,15 @@ class WindowFrameMixin:
         # and the window is wide enough: a narrow window drops the preview
         # first, then the sidebar, so the files keep a usable width. They come
         # back by themselves when the window widens again.
+        # Without an archive there is nothing to preview: the start page and
+        # the sidebar (recent archives) only.
         width = self.width()
+        has_archive = self._backend is not None
         if hasattr(self, "_preview_panel"):
-            self._preview_panel.setVisible(self._preview_wanted and width >= 940)
+            self._preview_panel.setVisible(has_archive and self._preview_wanted and width >= 940)
         if hasattr(self, "_sidebar"):
             self._sidebar.setVisible(self._sidebar_wanted and width >= 720)
+        self._fit_toolbar()
 
     def showEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
         super().showEvent(event)  # type: ignore[misc]

@@ -5,7 +5,6 @@ from PySide6.QtGui import (
     QAbstractTextDocumentLayout,
     QColor,
     QFont,
-    QFontDatabase,
     QImage,
     QPainter,
     QPalette,
@@ -40,6 +39,42 @@ _EDITORS = {
     False: (QColor("#F4F6F8"), QColor("#3A424A"), QColor("#8D969E")),
 }
 _editor = _EDITORS[True]
+
+
+# The fonts of the thumbnails. They are drawn on worker threads, so the fonts
+# are named families, made once on the main thread (prepare_fonts): never the
+# default QFont() or QFontDatabase.systemFont() there. On macOS those resolve
+# the system UI font through AppKit, which may only run on the main thread
+# (the app crashed with a "trace trap" making a document thumbnail).
+_PAGE_FAMILIES = ["Helvetica Neue", "Helvetica", "Segoe UI", "Arial", "Noto Sans", "DejaVu Sans"]
+_MONO_FAMILIES = ["JetBrains Mono", "Menlo", "Consolas", "DejaVu Sans Mono", "Courier New"]
+_fonts: dict[str, QFont] = {}
+
+
+def _named_font(families: list[str], pixel_size: int) -> QFont:
+    font = QFont(families[0])
+    font.setFamilies(families)
+    font.setPixelSize(pixel_size)
+    return font
+
+
+def prepare_fonts() -> None:
+    """Make the thumbnail fonts; call on the main thread before any
+    thumbnail is made (the thumbnail loader does)."""
+    if not _fonts:
+        _fonts["page"] = _named_font(_PAGE_FAMILIES, 13)
+        _fonts["mono"] = _named_font(_MONO_FAMILIES, 9)
+        _fonts["cell"] = _named_font(_PAGE_FAMILIES, 9)
+
+
+def _font(kind: str) -> QFont:
+    """A copy of a prepared font (made here from the named families if
+    prepare_fonts was not called, still without the system font)."""
+    font = _fonts.get(kind)
+    if font is None:
+        families = _MONO_FAMILIES if kind == "mono" else _PAGE_FAMILIES
+        return _named_font(families, 9 if kind != "page" else 13)
+    return QFont(font)
 
 
 def set_dark(dark: bool) -> None:
@@ -88,9 +123,7 @@ def _rendered_page(text: str, kind: str) -> QImage:
     image.fill(_PAPER)
     document = _OfflineDocument()
     document.setDocumentMargin(14)
-    font = QFont()
-    font.setPixelSize(13)
-    document.setDefaultFont(font)
+    document.setDefaultFont(_font("page"))
     document.setDefaultStyleSheet(f"body {{ color: {_INK.name()}; }}")
     if kind == "html":
         document.setHtml(text)
@@ -119,10 +152,7 @@ def _text_lines(text: str) -> QImage:
     image.fill(background)
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-    font.setFamily("JetBrains Mono")  # bundled; the fixed system font otherwise
-    font.setPixelSize(9)
-    painter.setFont(font)
+    painter.setFont(_font("mono"))  # JetBrains Mono is bundled
     line_height = 12
     top, left = 8, 10
     rows = (HEIGHT - top) // line_height
@@ -181,8 +211,7 @@ def _sheet_grid(rows: list[list[str]]) -> QImage:
     image.fill(QColor("#FFFFFF"))
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-    font = QFont()
-    font.setPixelSize(9)
+    font = _font("cell")
     cell_w, cell_h = 52, 13
     painter.setPen(QColor("#D5D9DE"))
     for x in range(0, WIDTH, cell_w):

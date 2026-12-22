@@ -36,6 +36,11 @@ _MAC_LIGHTS = 96
 _MAC_LIGHTS_GAP = 18
 # The window buttons on Windows and Linux: as wide as Windows draws them.
 _WIN_BUTTON_W = 46
+# The search field, and the window widths below which it folds into a button
+# and Save and Extract lose their labels.
+_SEARCH_W = 210
+_FOLD_SEARCH_BELOW = 1080
+_ICONS_ONLY_BELOW = 900
 
 
 class HeaderMixin:
@@ -77,7 +82,7 @@ class HeaderMixin:
         self._breadcrumb = QFrame()
         self._breadcrumb.setObjectName("breadcrumb")
         self._breadcrumb.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self._breadcrumb.setMinimumWidth(120)
+        self._breadcrumb.setMinimumWidth(80)
         self._breadcrumb_layout = QHBoxLayout(self._breadcrumb)
         self._breadcrumb_layout.setContentsMargins(0, 0, 0, 0)
         self._breadcrumb_layout.setSpacing(2)
@@ -89,6 +94,22 @@ class HeaderMixin:
         row.addSpacing(8)
 
         row.addWidget(self._build_view_switch())
+        # In a narrow window the three views fold into one button with a menu.
+        self._view_menu_button = self._tool_button("apps", tr("toolbar.views"), None)
+        self._view_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        view_menu = QMenu(self._view_menu_button)
+        self._view_menu_actions: list[QAction] = []
+        view_group = QActionGroup(view_menu)
+        for index, key in ((0, "view.list"), (1, "view.compact"), (2, "view.thumbnails")):
+            action = QAction(tr(key), view_menu, checkable=True)
+            action.triggered.connect(lambda _c=False, i=index: self._switch_view(i))
+            view_group.addAction(action)
+            view_menu.addAction(action)
+            self._view_menu_actions.append(action)
+        view_menu.aboutToShow.connect(self._sync_view_menu)
+        self._view_menu_button.setMenu(view_menu)
+        self._view_menu_button.hide()
+        row.addWidget(self._view_menu_button)
         row.addWidget(self._build_sort_button())
         row.addSpacing(4)
 
@@ -102,6 +123,7 @@ class HeaderMixin:
         self._save_button.setToolTip(tr("header.save_tip"))
         self._save_button.clicked.connect(self.save_archive)
         self._save_button.hide()
+        self._save_button.setMinimumWidth(30)  # may lose its label in a narrow window
         row.addWidget(self._save_button)
 
         # Extract: the primary action. Its label says what it will do.
@@ -111,6 +133,7 @@ class HeaderMixin:
         self._extract_button.setIcon(theme.symbol_icon("download", 16, theme.ACCENT_ON))
         self._extract_button.setIconSize(QSize(16, 16))
         self._extract_button.clicked.connect(self._on_extract_button)
+        self._extract_button.setMinimumWidth(30)
         row.addWidget(self._extract_button)
         self._update_extract_button()
 
@@ -122,6 +145,11 @@ class HeaderMixin:
         row.addSpacing(2)
 
         row.addWidget(self._build_search_box())
+        # In a narrow window the field folds into this button (see
+        # _fit_toolbar); Ctrl+F and a click unfold it.
+        self._search_button = self._tool_button("search", tr("header.search"), self._unfold_search)
+        self._search_button.hide()
+        row.addWidget(self._search_button)
 
         self._more_button = self._tool_button("dots", tr("toolbar.more"), None)
         self._more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -198,7 +226,10 @@ class HeaderMixin:
     def _build_search_box(self) -> QWidget:
         box = QFrame()
         box.setObjectName("headerSearch")
-        box.setFixedWidth(210)
+        # Narrower before it folds away, so it never holds the window wide.
+        box.setMinimumWidth(120)
+        box.setMaximumWidth(_SEARCH_W)
+        box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         layout = QHBoxLayout(box)
         layout.setContentsMargins(2, 0, 6, 0)
         layout.setSpacing(2)
@@ -235,8 +266,62 @@ class HeaderMixin:
         self._search.textChanged.connect(lambda _t: self._update_counts())
         layout.addWidget(scope)
         layout.addWidget(self._search, stretch=1)
+        self._search.installEventFilter(self._search_folder_watch())
         self._search_box = box
         return box
+
+    # ----------------------------------------------------- narrow windows
+    def _fit_toolbar(self) -> None:
+        """Keep the toolbar usable in a narrow window: first the search field
+        folds into a button, then Save and Extract show only their icon (the
+        label is the tooltip). The path folds by itself (navigation.py)."""
+        if not hasattr(self, "_search_box"):
+            return
+        width = self.width()
+        has_archive = self._backend is not None
+        narrow = width < _ICONS_ONLY_BELOW
+        self._view_switch.setVisible(has_archive and not narrow)
+        self._view_menu_button.setVisible(has_archive and narrow)
+        fold = width < _FOLD_SEARCH_BELOW and not self._search_unfolded()
+        self._search_box.setVisible(has_archive and not fold)
+        self._search_button.setVisible(has_archive and fold)
+        style = (
+            Qt.ToolButtonStyle.ToolButtonIconOnly
+            if width < _ICONS_ONLY_BELOW
+            else Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        for button in (self._save_button, self._extract_button):
+            if button.toolButtonStyle() != style:
+                button.setToolButtonStyle(style)
+
+    def _sync_view_menu(self) -> None:
+        current = self._views.currentIndex()
+        for index, action in enumerate(self._view_menu_actions):
+            action.setChecked(index == current)
+
+    def _search_unfolded(self) -> bool:
+        """The field stays open while it has focus or text."""
+        return self._search.hasFocus() or bool(self._search.text())
+
+    def _unfold_search(self) -> None:
+        self._search_box.show()
+        self._search_button.hide()
+        self._search.setFocus()
+
+    def _search_folder_watch(self):  # noqa: ANN202 - QObject
+        """Folds the field back when it loses focus while empty."""
+        from PySide6.QtCore import QEvent, QObject, QTimer
+
+        window = self
+
+        class _Watch(QObject):
+            def eventFilter(self, _obj, event) -> bool:  # noqa: ANN001, N802
+                if event.type() == QEvent.Type.FocusOut:
+                    QTimer.singleShot(0, window._fit_toolbar)
+                return False
+
+        self._search_watch = _Watch(self)
+        return self._search_watch
 
     def _fill_more_menu(self) -> None:
         """The rest of the actions, built when the menu opens so each one
@@ -248,7 +333,7 @@ class HeaderMixin:
         menu.addSeparator()
         menu.addAction(self._add_action)
         menu.addAction(self._new_folder_action)
-        if self._backend is not None and self._lock_button.isVisible():
+        if self._backend is not None and not self._lock_button.isHidden():
             lock = menu.addAction(self._lock_button.toolTip().split("\n", 1)[0])
             lock.triggered.connect(self._on_lock_clicked)
         menu.addSeparator()
@@ -277,6 +362,19 @@ class HeaderMixin:
             tr("toolbar.extract_tip_all") if count == 0 else tr("toolbar.extract_tip")
         )
         button.setEnabled(self._backend is not None)
+
+    def _set_primary_button(self, primary: QToolButton) -> None:
+        """One primary button in the toolbar: Save while there are unsaved
+        changes (so they are not lost), Extract otherwise."""
+        for button, icon in ((self._save_button, "check"), (self._extract_button, "download")):
+            name = "toolbarPrimary" if button is primary else "toolbarButton"
+            if button.objectName() == name:
+                continue
+            button.setObjectName(name)
+            color = theme.ACCENT_ON if button is primary else theme.TEXT_PRIMARY
+            button.setIcon(theme.symbol_icon(icon, 16, color))
+            button.style().unpolish(button)
+            button.style().polish(button)
 
     def _on_extract_button(self) -> None:
         if self._selected_nodes():

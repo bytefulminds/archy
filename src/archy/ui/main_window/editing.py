@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from archy.core import ArchiveError
 from archy.core.tree import build_tree
 from archy.i18n import tr
+from archy.services.formatting import format_size
 from archy.ui import soft_dialog
 
 
@@ -52,6 +53,7 @@ class EditingMixin:
         dirty = self._can_edit() and self._has_unsaved()
         self._save_action.setEnabled(dirty)
         self._save_button.setVisible(dirty)
+        self._set_primary_button(self._save_button if dirty else self._extract_button)
         # "Edited" after the path and a dot by the archive's name.
         self._dirty_dot.setVisible(dirty)
         self._edited_label.setVisible(dirty and bool(self._nav) and not self._searching)
@@ -391,6 +393,12 @@ class EditingMixin:
 
         self._thumbs.clear()
         self._rebuild_nav(entries)
+        # The sidebar's items and size follow added, deleted and renamed files.
+        files = [e for e in entries if not e.is_dir]
+        self._archive_items = len(files)
+        self._archive_bytes = sum(e.size for e in files)
+        self._summary_items.setText(tr("count.items", count=self._archive_items))
+        self._summary_size.setText(format_size(self._archive_bytes))
         self._refresh_folder()
         self._update_archive_notice()  # a save can change how the archive is stored
         if select_path is not None:

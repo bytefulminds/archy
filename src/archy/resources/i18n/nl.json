@@ -489,6 +489,8 @@
     "start.title": "Open een archief",
     "start.text": "Sleep een zip-, 7z-, tar- of rar-bestand hierheen om erin te kijken, zonder het uit te pakken.",
     "start.open": "Archief kiezen...",
-    "start.hint": "of druk op {shortcut}"
+    "start.hint": "of druk op {shortcut}",
+    "action.slideshow": "Diashow",
+    "toolbar.views": "Weergave"
   }
 }

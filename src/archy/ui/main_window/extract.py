@@ -3,7 +3,6 @@ from __future__ import annotations
 import time
 
 from PySide6.QtWidgets import (
-    QLabel,
     QProgressBar,
     QToolButton,
 )
@@ -15,6 +14,24 @@ from archy.ui import soft_dialog
 from archy.ui.extract_dialog import ExtractProgressDialog
 
 
+def _status_label():  # noqa: ANN202 - ElidedLabel
+    """A progress text in the status bar: shortened rather than drawn over
+    its neighbours in a narrow window."""
+    from PySide6.QtCore import Qt
+
+    from archy.ui.widgets import ElidedLabel
+
+    label = ElidedLabel("", Qt.TextElideMode.ElideRight)
+    label.setMinimumWidth(0)
+    return label
+
+
+def _shrinkable(bar, width: int) -> None:  # noqa: ANN001 - QProgressBar
+    """A progress bar of ``width`` that may get narrower (down to a third)."""
+    bar.setMaximumWidth(width)
+    bar.setMinimumWidth(max(36, width // 3))
+
+
 class ExtractMixin:
     """Extraction and prefetch progress.
 
@@ -23,10 +40,10 @@ class ExtractMixin:
 
     # ------------------------------------------------------------- extract
     def _build_progress_widgets(self) -> None:
-        self._progress_label = QLabel("")
+        self._progress_label = _status_label()
         self._progress_bar = QProgressBar()
         self._progress_bar.setRange(0, 1000)
-        self._progress_bar.setFixedWidth(200)
+        _shrinkable(self._progress_bar, 200)
         self._progress_bar.setTextVisible(False)
         self._cancel_extract_button = QToolButton()
         self._cancel_extract_button.setText(tr("extract.details"))
@@ -36,9 +53,9 @@ class ExtractMixin:
 
         # Separate, non-cancellable progress for the whole-folder prefetch, so a
         # slow solid-7z folder load shows "file X of N" instead of nothing.
-        self._prefetch_label = QLabel("")
+        self._prefetch_label = _status_label()
         self._prefetch_bar = QProgressBar()
-        self._prefetch_bar.setFixedWidth(110)
+        _shrinkable(self._prefetch_bar, 110)
         self._prefetch_bar.setTextVisible(False)
         self._prefetch_files = (0, 0)  # files decoded, files in the pass
         self._prefetch_bytes: tuple[int, int] | None = None  # compressed bytes read
@@ -47,9 +64,9 @@ class ExtractMixin:
         # Thumbnail progress for the current folder, so a slow grid fill is
         # visible too. Shown only while the folder prefetch bar is not (one
         # indicator at a time keeps the strip calm).
-        self._thumb_label = QLabel("")
+        self._thumb_label = _status_label()
         self._thumb_bar = QProgressBar()
-        self._thumb_bar.setFixedWidth(120)
+        _shrinkable(self._thumb_bar, 120)
         self._thumb_bar.setTextVisible(False)
         self._thumb_state = (0, 0)
 
@@ -84,7 +101,7 @@ class ExtractMixin:
         if total <= 1:
             return
         self._prefetch_files = (done, total)
-        if not self._prefetch_bar.isVisible():
+        if self._prefetch_bar.isHidden():
             self._prefetch_label.show()
             self._prefetch_bar.show()
             self._update_thumb_indicator()
@@ -93,7 +110,7 @@ class ExtractMixin:
     def _on_prefetch_activity(self, done: int, total: int) -> None:
         """A heartbeat while the pass runs: the compressed bytes read so far
         when the backend can tell (a solid 7z), else just "still busy"."""
-        if not self._prefetch_bar.isVisible():
+        if self._prefetch_bar.isHidden():
             return
         self._prefetch_bytes = (done, total) if total > 0 else None
         self._show_prefetch()
@@ -140,7 +157,7 @@ class ExtractMixin:
 
     def _update_thumb_indicator(self) -> None:
         done, total = self._thumb_state
-        show = total > 0 and not self._prefetch_bar.isVisible()
+        show = total > 0 and self._prefetch_bar.isHidden()
         if show:
             self._thumb_bar.setRange(0, total)
             self._thumb_bar.setValue(done)

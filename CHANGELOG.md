@@ -37,8 +37,9 @@ next release.
   picture, the name under it).
 - One toolbar, in the title bar as on macOS and Windows: the sidebar and the
   preview on and off, back and forward, the path, the views, sorting, Save
-  (with unsaved changes), Extract (it says what it will extract: all, the
-  selection or "3 items"), search and a menu with the rest. On macOS the
+  (with unsaved changes, and then the main button), Extract (it says what it
+  will extract: all, the selection or "3 items"), search and a menu with the
+  rest. On macOS the
   window keeps its own traffic lights, corners and shadow.
 - The sidebar shows the open archive (name, items and size, the lock, a dot
   for unsaved changes and a button to close it), the kinds of files to show
@@ -49,8 +50,12 @@ next release.
   in steps, and Archy remembers it; "Large thumbnails" as a start view became
   thumbnails at a large size. The button that finds the selection again moved
   to the left of the status bar.
-- With no archive open, the window shows a place to drop one, with a button to
-  choose one.
+- With no archive open, the window shows only a place to drop one, a button to
+  choose one and the recent archives.
+- In a narrow window the toolbar folds up: search becomes a button, Save and
+  Extract keep only their icon, the views become one menu, and the path keeps
+  at least the folder you are in. The window can be made much narrower.
+- Menus no longer show icons (only some entries had one).
 - The thumbnails of text and code files follow the light or dark appearance.
 - A long path folds up when it does not fit: the folders between the archive
   and the current one become "…", still clickable, with the name when you
@@ -63,6 +68,8 @@ next release.
 
 ### Fixed
 
+- The number of items and the size of the archive now follow files you add,
+  delete or rename, and while searching the counts are those of the results.
 - Renaming a folder in a zip or 7z left the old folder in the archive (with
   any empty folders in it) next to the renamed one; the whole folder moves now.
 

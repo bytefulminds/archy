@@ -100,7 +100,7 @@ class ActionsMixin:
         self._fullscreen_action.setEnabled(False)
         self.addAction(self._fullscreen_action)
 
-        slideshow_action = QAction(tr("slideshow.start"), self)
+        slideshow_action = QAction(tr("action.slideshow"), self)
         self._slideshow_action = slideshow_action
         slideshow_action.setShortcut(QKeySequence(Qt.Key.Key_F5))
         slideshow_action.triggered.connect(self.start_slideshow)

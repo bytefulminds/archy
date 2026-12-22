@@ -1453,7 +1453,7 @@ def test_folder_loading_shows_it_is_busy_before_the_first_file() -> None:
     window.show()
     window._on_prefetch_started(300)
     bar = window._prefetch_bar
-    assert window._prefetch_label.isVisible()
+    assert not window._prefetch_label.isHidden()  # the strip itself needs an archive
     assert (bar.minimum(), bar.maximum()) == (0, 0)  # a busy bar, moving on its own
     window._on_prefetch_activity(-1, -1)  # still busy, nothing known
     assert (bar.minimum(), bar.maximum()) == (0, 0)
@@ -1468,7 +1468,7 @@ def test_folder_loading_shows_it_is_busy_before_the_first_file() -> None:
     window._prefetcher.activity.emit(3 * 1024**3, 12 * 1024**3)
     assert (bar.maximum(), bar.value()) == (1000, 250)
     window._on_prefetch_done()
-    assert not window._prefetch_label.isVisible()
+    assert window._prefetch_label.isHidden()
     window.close()
 
 
@@ -2237,4 +2237,70 @@ def test_the_toolbar_follows_the_selection_and_the_panels(tmp_path) -> None:  # 
     app.processEvents()
     assert window._recent_list.count() >= 1  # listed again once closed
     assert window._panel_pages.currentWidget() is window._start_page
+    window.close()
+
+
+def test_save_is_the_primary_button_while_there_are_unsaved_changes(tmp_path) -> None:  # noqa: ANN001
+    import zipfile
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "Edit.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a.txt", "a")
+    extra = tmp_path / "b.txt"
+    extra.write_text("b")
+    app = _app()
+    window = MainWindow()
+    window.resize(1400, 800)
+    window.show()
+    _open(window, archive)
+    assert window._extract_button.objectName() == "toolbarPrimary"
+    window._add_paths([extra])
+    app.processEvents()
+    assert window._save_button.isVisible()
+    assert window._save_button.objectName() == "toolbarPrimary"
+    assert window._extract_button.objectName() == "toolbarButton"
+    window._backend.discard_changes()
+    window._update_dirty_state()
+    assert window._extract_button.objectName() == "toolbarPrimary"
+    window.close()
+
+
+def test_document_thumbnails_use_prepared_named_fonts() -> None:
+    # Made on worker threads: never the system UI font (macOS crashed on it).
+    from archy.services import doc_thumbs
+
+    _app()
+    doc_thumbs.prepare_fonts()
+    assert doc_thumbs._font("mono").family() == "JetBrains Mono"
+    assert doc_thumbs._font("page").families()[0] == "Helvetica Neue"
+    image = doc_thumbs.text_thumbnail(b"line one\nline two\n", "notes.txt")
+    assert not image.isNull()
+
+
+def test_a_narrow_window_folds_the_toolbar(tmp_path) -> None:  # noqa: ANN001
+    import zipfile
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "A rather long archive name.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a.txt", "a")
+    app = _app()
+    window = MainWindow()
+    assert not window._view_switch.isVisibleTo(window)  # the start page: no views yet
+    window.resize(1400, 800)
+    window.show()
+    _open(window, archive)
+    assert window._search_box.isVisible() and not window._search_button.isVisible()
+    for width in (1200, 1000, 900, 800, 700):  # dragged narrower, step by step
+        window.resize(width, 600)
+        for _ in range(3):
+            app.processEvents()
+    assert window.width() <= 720  # no longer held at about 980 by the toolbar
+    assert window._search_button.isVisible() and not window._search_box.isVisible()
+    window._focus_search("folder")
+    assert window._search_box.isVisible()
+    assert window._crumb_root[0].text()  # the archive's name, shortened, stays
     window.close()

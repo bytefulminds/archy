@@ -32,6 +32,7 @@ from archy.ui.widgets import IconLabel
 _MOUSE_PRESSES = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
 _CRUMB_ELLIPSIS = "\u2026"
 _LAST_CRUMB_MIN = 60  # px the current folder's name keeps when it is shortened
+_ROOT_CRUMB_MIN = 48  # and the archive's name
 
 
 class _ResizeWatcher(QObject):
@@ -248,6 +249,8 @@ class NavigationMixin:
     def _rebuild_breadcrumb(self) -> None:
         self._crumbs_middle: list[tuple[QToolButton, str]] = []
         self._crumb_last: tuple[QToolButton, str] | None = None
+        self._crumb_root: tuple[QToolButton, str] | None = None
+        self._crumb_seps: list[QToolButton] = []  # the "/" before depth 1, 2, ...
         self._update_history_buttons()
         if getattr(self, "_crumb_watcher", None) is None:
             self._crumb_watcher = _ResizeWatcher(self, self._fit_breadcrumb)
@@ -295,11 +298,15 @@ class NavigationMixin:
         for depth, name in enumerate(segments):
             if depth > 0:
                 # The separator lists the folders next to this one.
-                self._breadcrumb_layout.addWidget(self._crumb_menu_button(depth - 1))
+                sep = self._crumb_menu_button(depth - 1)
+                self._crumb_seps.append(sep)
+                self._breadcrumb_layout.addWidget(sep)
             crumb = QToolButton()
             crumb.setObjectName("crumb")
             crumb.setAutoRaise(True)
             crumb.setText(name)
+            if depth == 0:
+                self._crumb_root = (crumb, name)
             if depth == last:
                 crumb.setEnabled(False)
                 if depth > 0:
@@ -315,10 +322,11 @@ class NavigationMixin:
                 badge.setToolTip(tr("nested.badge_tip"))
                 badge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
                 self._breadcrumb_layout.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
-        if any(child.is_dir for child in self._nav[-1].children.values()):
-            self._breadcrumb_layout.addWidget(self._crumb_menu_button(last))
+        # "Edited" right after the current folder's name, before its "/".
         self._breadcrumb_layout.addWidget(self._edited_label)
         self._edited_label.setVisible(self._can_edit() and self._has_unsaved())
+        if any(child.is_dir for child in self._nav[-1].children.values()):
+            self._breadcrumb_layout.addWidget(self._crumb_menu_button(last))
         self._breadcrumb_layout.addStretch(1)
         self._fit_breadcrumb()
         # Again once the new buttons are polished (their stylesheet font and
@@ -342,10 +350,14 @@ class NavigationMixin:
         for button, name in self._crumbs_middle:
             button.setText(name)
             button.setToolTip("")
-        if self._crumb_last is not None:
-            last, name = self._crumb_last
-            last.setText(name)
-            last.setToolTip("")
+            button.show()
+        for sep in self._crumb_seps:
+            sep.show()
+        for pair in (self._crumb_last, self._crumb_root):
+            if pair is not None:
+                pair[0].setText(pair[1])
+                pair[0].setToolTip("")
+                pair[0].show()
         for button, name in self._crumbs_middle:
             if needed() <= available:
                 return
@@ -360,6 +372,44 @@ class NavigationMixin:
             if short != name:
                 last.setText(short)
                 last.setToolTip(name)
+        # Still too wide (a narrow window): the archive's name is shortened
+        # too, so the path always shows where you are.
+        over = needed() - available
+        if over > 0 and self._crumb_root is not None:
+            root, name = self._crumb_root
+            metrics = root.fontMetrics()
+            width = max(_ROOT_CRUMB_MIN, metrics.horizontalAdvance(name) - over)
+            short = metrics.elidedText(name, Qt.TextElideMode.ElideMiddle, width)
+            if short != name:
+                root.setText(short)
+                root.setToolTip(name)
+        # And at last the folders in between become one "…": the archive,
+        # "…" and the current folder.
+        for (button, _name), sep in zip(
+            self._crumbs_middle[1:], self._crumb_seps[1:], strict=False
+        ):
+            if needed() <= available:
+                return
+            button.hide()
+            sep.hide()
+        # Then without the "…" at all: the archive and the current folder.
+        if needed() > available and self._crumbs_middle:
+            self._crumbs_middle[0][0].hide()
+            self._crumb_seps[0].hide()
+        # Very narrow: only the current folder (its name shortened if need be);
+        # Back and Up still lead out of it.
+        if needed() > available and self._crumb_last is not None:
+            for button, _name in self._crumbs_middle:
+                button.hide()
+            for sep in self._crumb_seps:
+                sep.hide()
+            if self._crumb_root is not None:
+                self._crumb_root[0].hide()
+            last, name = self._crumb_last
+            room = max(_LAST_CRUMB_MIN, available - (needed() - last.sizeHint().width()) - 12)
+            short = last.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, room)
+            last.setText(short)
+            last.setToolTip(name if short != name else "")
 
     def _update_history_buttons(self) -> None:
         """Back and forward in the toolbar: usable when there is somewhere to

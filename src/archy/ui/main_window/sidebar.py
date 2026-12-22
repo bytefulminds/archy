@@ -17,43 +17,10 @@ from PySide6.QtWidgets import (
 from archy.i18n import tr
 from archy.ui import theme
 from archy.ui.main_window.constants import _CATEGORIES
-from archy.ui.widgets import IconLabel
+from archy.ui.widgets import ElidedLabel, IconLabel
 
 # How many recently opened archives the sidebar lists.
 _RECENT_SHOWN = 6
-
-
-class _ElidedLabel(QLabel):
-    """A label that shortens its text in the middle ("holi…2026.zip") when
-    the sidebar is narrow, with the whole text in the tooltip."""
-
-    def __init__(self, text: str = "") -> None:
-        super().__init__()
-        self._full = text
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.setMinimumWidth(20)
-        self.setText(text)
-
-    def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
-        self._full = text
-        self._elide()
-
-    def full_text(self) -> str:
-        return self._full
-
-    def text(self) -> str:  # the whole name, also for callers and tests
-        return self._full
-
-    def resizeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
-        super().resizeEvent(event)
-        self._elide()
-
-    def _elide(self) -> None:
-        metrics = self.fontMetrics()
-        width = max(self.width(), 20)
-        shown = metrics.elidedText(self._full, Qt.TextElideMode.ElideMiddle, width)
-        super().setText(shown)
-        self.setToolTip(self._full if shown != self._full else "")
 
 
 class SidebarMixin:
@@ -107,7 +74,7 @@ class SidebarMixin:
         name_line = QHBoxLayout()
         name_line.setContentsMargins(0, 0, 0, 0)
         name_line.setSpacing(6)
-        self._archive_name_label = _ElidedLabel("")
+        self._archive_name_label = ElidedLabel("")
         self._archive_name_label.setObjectName("archiveName")
         # Unsaved changes (Save is in the toolbar; the path says "Edited").
         self._dirty_dot = QLabel("\u25cf")
@@ -161,6 +128,7 @@ class SidebarMixin:
     # --------------------------------------------------------- what to show
     def _build_show_section(self) -> QWidget:
         section = QWidget()
+        self._show_section = section  # hidden while no archive is open
         col = QVBoxLayout(section)
         col.setContentsMargins(0, 0, 0, 6)
         col.setSpacing(1)
@@ -286,7 +254,7 @@ class SidebarMixin:
         lay.setContentsMargins(8, 0, 8, 0)
         lay.setSpacing(8)
         icon = IconLabel("archive", 18, theme.TEXT_SECONDARY)
-        name = _ElidedLabel(path.name)
+        name = ElidedLabel(path.name)
         name.setObjectName("folderLabel")
         name.setToolTip("")
         for child in (icon, name):

@@ -48,7 +48,9 @@ back and forward, the path, the views, sorting, *Save* (only with unsaved
 changes), *Extract*, the preview on and off, search, and **⋯** with the rest
 (open, close, add files, new folder, slideshow, full screen, refresh,
 settings). The sidebar shows the open archive with its size, the lock and a
-button to close it, the kinds of files to show, and recent archives.
+button to close it, the kinds of files to show, and recent archives. In a narrow
+window the toolbar folds up: search becomes a button (Ctrl+F opens it too), Save
+and Extract keep only their icon and the views become one menu.
 
 Three views: **list**, **compact** and **thumbnails**; the slider at the right
 of the status bar makes the thumbnails smaller or larger (Archy remembers the

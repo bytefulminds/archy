@@ -489,6 +489,8 @@
     "start.title": "Open an archive",
     "start.text": "Drop a zip, 7z, tar or rar file here to look inside, without unpacking it.",
     "start.open": "Choose an archive...",
-    "start.hint": "or press {shortcut}"
+    "start.hint": "or press {shortcut}",
+    "action.slideshow": "Slideshow",
+    "toolbar.views": "View"
   }
 }

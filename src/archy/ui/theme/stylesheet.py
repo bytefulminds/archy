@@ -377,13 +377,13 @@ _TEMPLATE = """
         border-top: 1px solid {SEP};
     }}
     QFrame#panelStatus QLabel {{ color: {TEXT_SECONDARY}; font-size: 11px; }}
-    QSlider#tileSlider {{ min-height: 16px; }}
+    QSlider#tileSlider {{ min-height: 20px; max-height: 20px; background: transparent; }}
     QSlider#tileSlider::groove:horizontal {{
-        height: 3px; border-radius: 1px; background: {BORDER_STRONG};
+        height: 4px; border-radius: 2px; background: {BORDER_STRONG};
     }}
     QSlider#tileSlider::handle:horizontal {{
-        width: 12px; height: 12px; margin: -5px 0; border-radius: 6px;
-        background: #FFFFFF; border: 1px solid {BTN_BORDER};
+        width: 12px; height: 12px; margin: -4px 0; border-radius: 6px;
+        background: #FFFFFF; border: none;
     }}
     QLabel#statusDivider {{ color: {TEXT_DISABLED}; }}
 
@@ -479,7 +479,7 @@ _TEMPLATE = """
     }}
     QLabel#settingsInfoText {{ color: {TEXT_PRIMARY}; font-size: 12px; background: transparent; }}
     QSpinBox#dialogSpin {{
-        background: {WELL};
+        background: {RAISED};
         border: 1px solid {BTN_BORDER};
         border-radius: {_R}px; min-height: 28px; padding: 0;
         color: {TEXT_PRIMARY};

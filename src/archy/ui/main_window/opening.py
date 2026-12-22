@@ -247,6 +247,19 @@ class OpeningMixin:
         has_archive = self._backend is not None
         self._refresh_action.setEnabled(has_archive)
         self._panel_pages.setCurrentIndex(1 if has_archive else 0)
+        # The start page has only what can be used without an archive: the
+        # sidebar toggle, the menu, Open and the recent archives.
+        for widget in (
+            self._back_button,
+            self._forward_button,
+            self._sort_button,
+            self._extract_button,
+            self._preview_toggle,
+            self._show_section,
+            self._status_strip,
+        ):
+            widget.setVisible(has_archive)
+        self._apply_responsive()
         self._close_action.setEnabled(has_archive)
         self._update_extract_button()
         self._extract_menu_button.setEnabled(has_archive)

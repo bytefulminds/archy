@@ -236,6 +236,9 @@ class ThumbnailLoader(QObject):
 
     def __init__(self) -> None:
         super().__init__()
+        # Fonts for document thumbnails, made here on the main thread: the
+        # workers must not resolve the system font (see doc_thumbs).
+        doc_thumbs.prepare_fonts()
         self._done.connect(self._on_done)
         # Tiles and zip background loading read from the archive; the folder
         # pass hands over bytes it already decoded. Separate pools, so pass work

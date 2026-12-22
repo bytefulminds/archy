@@ -21,7 +21,7 @@ class SearchMixin:
         self._search.setPlaceholderText(
             tr("header.search_archive") if scope == "archive" else tr("header.search_folder")
         )
-        self._search.setFocus()
+        self._unfold_search()  # in a narrow window the field is folded
         self._search.selectAll()
         # Re-run with the current text under the new scope.
         self._on_search_text(self._search.text())
@@ -56,6 +56,7 @@ class SearchMixin:
             view.itemDelegate().set_search_mode(True)
         self._model.set_rows(matches)
         self._rebuild_breadcrumb()
+        self._update_counts()  # the sidebar and status bar count the results
         self._show_placeholder(tr("preview.select_result"))
         self._set_status(tr("status.search_results", count=len(matches), query=text.strip()))
 

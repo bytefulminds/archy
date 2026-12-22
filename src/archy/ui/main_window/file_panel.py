@@ -32,7 +32,7 @@ from archy.ui.archive_model import NAME_TIME_COLUMN
 from archy.ui.grid_delegate import LARGE_TILE, MAX_TILE, MIN_TILE, GridDelegate, TileGridView
 from archy.ui.main_window.constants import FOOTER_HEIGHT
 from archy.ui.settings import view_labels
-from archy.ui.widgets import IconLabel
+from archy.ui.widgets import ElidedLabel, IconLabel
 
 
 class FilePanelMixin:
@@ -178,13 +178,16 @@ class FilePanelMixin:
     def _build_status_strip(self) -> QWidget:
         bar = QFrame()
         bar.setObjectName("panelStatus")
+        self._status_strip = bar  # hidden while no archive is open
         bar.setFixedHeight(FOOTER_HEIGHT)
         row = QHBoxLayout(bar)
         row.setContentsMargins(8, 0, 12, 0)
         row.setSpacing(8)
         # Brings the selection back into view; left of what it acts on.
         row.addWidget(self._build_locate_button())
-        self._status_selection = QLabel(tr("status.no_selection"))
+        # Shortened (whole text in the tooltip) rather than cut off.
+        self._status_selection = ElidedLabel(tr("status.no_selection"), Qt.TextElideMode.ElideRight)
+        self._status_selection.setMinimumWidth(60)
         self._status_items = QLabel(tr("count.items", count=0))
         self._status_size = QLabel("0 B")
         sep1 = QLabel("|")
@@ -196,11 +199,18 @@ class FilePanelMixin:
         row.addWidget(self._status_items)
         row.addWidget(sep2)
         row.addWidget(self._status_size)
-        row.addStretch(1)
-        self._status_msg = QLabel("")
+        self._status_msg = ElidedLabel("", Qt.TextElideMode.ElideRight)
         self._status_msg.setObjectName("statusMessage")
-        row.addWidget(self._status_msg)
-        self._status_row = row  # progress widgets are appended here
+        self._status_msg.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._status_msg.setMinimumWidth(80)
+        row.addWidget(self._status_msg, stretch=1)
+        # Progress (extracting, the folder pass, thumbnails) after the message,
+        # and the thumbnail size always at the far right.
+        progress = QHBoxLayout()
+        progress.setContentsMargins(0, 0, 0, 0)
+        progress.setSpacing(8)
+        row.addLayout(progress)
+        self._status_row = progress  # progress widgets are appended here
         row.addWidget(self._build_tile_size())
         # Not shown any more (the status bar counts the items); kept so the
         # folder text can still be read, for instance by tests.
@@ -223,7 +233,8 @@ class FilePanelMixin:
         slider.setRange(MIN_TILE, MAX_TILE)
         slider.setSingleStep(8)
         slider.setPageStep(32)
-        slider.setFixedWidth(96)
+        slider.setMinimumWidth(48)
+        slider.setMaximumWidth(96)
         slider.setToolTip(tr("toolbar.tile_size"))
         slider.setValue(self._settings.tile_size)
         slider.valueChanged.connect(self._set_tile_side)
