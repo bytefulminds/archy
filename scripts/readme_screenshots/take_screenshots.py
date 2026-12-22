@@ -156,7 +156,6 @@ def main() -> None:
         pump(0.5)
 
     def view(index: int) -> None:
-        window._view_group.button(index).setChecked(True)
         window._switch_view(index)
         pump(0.3)
 

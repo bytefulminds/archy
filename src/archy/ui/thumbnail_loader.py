@@ -103,6 +103,13 @@ def _decode_image_thumb(data: bytes, name: str = "") -> QImage:
 _FROM_BYTES = (PreviewKind.IMAGE, PreviewKind.TEXT, PreviewKind.PDF, PreviewKind.OFFICE)
 
 
+def _is_plain_text(path: str) -> bool:
+    """A text file whose thumbnail shows its first lines (not a rendered
+    HTML or Markdown page, which is paper in either appearance)."""
+    name = path.rsplit("/", 1)[-1]
+    return kind_for_name(name) is PreviewKind.TEXT and not doc_thumbs.is_rendered(name)
+
+
 def _thumb_from_bytes(data: bytes, name: str, kind: PreviewKind) -> QImage:
     """An image, the first lines of a text file or the first page of a PDF
     (services/doc_thumbs.py)."""
@@ -300,6 +307,12 @@ class ThumbnailLoader(QObject):
             self._cache_bytes = 0
         self._backend = backend
         self.clear()
+
+    def forget_text_thumbnails(self) -> None:
+        """Drop the thumbnails of plain text files (made for the other
+        appearance); they are made again when their tiles paint."""
+        for path in [p for p in self._cache if _is_plain_text(p)]:
+            self._cache_bytes -= _pixmap_bytes(self._cache.pop(path))
 
     def clear(self) -> None:
         # New folder/archive: drop pending work (bump generation) but keep the

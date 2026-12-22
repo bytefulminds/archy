@@ -21,8 +21,9 @@ per version, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Opening archives
 
-Open an archive with **Ctrl+O**, with *Open* under *Recent* in the sidebar (or
-one of the recent archives listed there), by dropping it on the empty window, from the command
+Open an archive with **Ctrl+O**, with *Choose an archive...* on the start
+page, with *Open* under *Recent* in the sidebar (or one of the recent archives
+listed there), by dropping it on the window, from the command
 line (`archy ~/Backups/photos.7z`), with "Open with" on Windows and Linux, or by
 dropping it on the Dock icon on macOS.
 
@@ -50,7 +51,8 @@ settings). The sidebar shows the open archive with its size, the lock and a
 button to close it, the kinds of files to show, and recent archives.
 
 Three views: **list**, **compact** and **thumbnails**; the slider at the right
-of the status bar makes the thumbnails small or large. In the thumbnail views
+of the status bar makes the thumbnails smaller or larger (Archy remembers the
+size). In the thumbnail view
 the tiles grow with the width of the list until another column fits, so a
 row is always filled. Besides photos and videos, documents get a thumbnail
 too: the top of a PDF's first page, a web page or Markdown file as a small

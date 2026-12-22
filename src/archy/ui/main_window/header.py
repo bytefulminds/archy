@@ -29,8 +29,11 @@ from archy.ui.main_window.chrome import (
 # primary button), the preview on/off, search, and a menu with the rest.
 
 MAC = sys.platform == "darwin"
-# Room for the macOS traffic lights (drawn by the system over the toolbar).
-_MAC_LIGHTS = 74
+# Room for the macOS traffic lights (drawn by the system over the toolbar):
+# where they end plus a gap, as in Finder. Measured once the window is shown
+# (mac_titlebar.lights_end); this is the fallback for the unified title bar.
+_MAC_LIGHTS = 96
+_MAC_LIGHTS_GAP = 18
 # The window buttons on Windows and Linux: as wide as Windows draws them.
 _WIN_BUTTON_W = 46
 
@@ -140,6 +143,17 @@ class HeaderMixin:
             for button in (self._min_button, self._max_button, self._close_button):
                 row.addWidget(button)
         return header
+
+    def _fit_traffic_lights(self) -> None:
+        """Start the toolbar a Finder-like gap after the traffic lights."""
+        from archy.ui import mac_titlebar
+
+        end = mac_titlebar.lights_end(int(self.winId()))
+        left = max(_MAC_LIGHTS, end + _MAC_LIGHTS_GAP) if end is not None else _MAC_LIGHTS
+        margins = self._header_row.contentsMargins()
+        if margins.left() != left:
+            margins.setLeft(left)
+            self._header_row.setContentsMargins(margins)
 
     def _tool_button(self, icon: str, tip: str, slot, *, checkable: bool = False) -> QToolButton:  # noqa: ANN001
         button = QToolButton()

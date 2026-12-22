@@ -49,7 +49,8 @@ class SettingsMixin:
         themselves."""
         if not theme.set_appearance(self._settings.appearance):
             return
-        for view in (self._grid, self._large, self._compact, self._table):
+        self._thumbs.forget_text_thumbnails()
+        for view in (self._grid, self._compact, self._table):
             view.viewport().update()
         self._repreview_for_theme()
 
@@ -78,12 +79,12 @@ class SettingsMixin:
         theme.refresh_app()
         # The icons are tinted when they paint (theme/icons.py), so they
         # follow the new accent on this repaint.
-        for view in (self._grid, self._large, self._compact, self._table):
+        for view in (self._grid, self._compact, self._table):
             view.viewport().update()
 
     def _apply_density(self) -> None:
         compact = self._settings.compact_density
-        for view in (self._grid, self._large):
+        for view in (self._grid,):
             view.itemDelegate().set_compact(compact)
             view.fit_tiles()
             view.scheduleDelayedItemsLayout()

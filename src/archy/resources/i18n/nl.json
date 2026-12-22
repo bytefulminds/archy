@@ -27,7 +27,6 @@
     "view.list": "Lijst",
     "view.compact": "Compact",
     "view.thumbnails": "Miniaturen",
-    "view.large_thumbnails": "Grote miniaturen",
     "open.filter": "Archiefbestanden ({patterns});;Alle bestanden (*)",
     "sidebar.title": "Mappen",
     "sidebar.archive": "Archief",
@@ -486,6 +485,10 @@
     "action.close_archive": "Archief sluiten",
     "settings.recent": "Recente archieven:",
     "settings.remember_recent": "Recent geopende archieven onthouden",
-    "settings.recent_hint": "Alleen hun naam en waar ze staan, voor de zijbalk. Uit vergeet de lijst."
+    "settings.recent_hint": "Alleen hun naam en waar ze staan, voor de zijbalk. Uit vergeet de lijst.",
+    "start.title": "Open een archief",
+    "start.text": "Sleep een zip-, 7z-, tar- of rar-bestand hierheen om erin te kijken, zonder het uit te pakken.",
+    "start.open": "Archief kiezen...",
+    "start.hint": "of druk op {shortcut}"
   }
 }

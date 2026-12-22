@@ -15,15 +15,22 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.util
+import platform
 import sys
-from ctypes import c_bool, c_char_p, c_long, c_ulong, c_void_p
+from ctypes import Structure, c_bool, c_char_p, c_double, c_long, c_ulong, c_void_p
 
 _FULL_SIZE_CONTENT_VIEW = 1 << 15  # NSWindowStyleMaskFullSizeContentView
 _TOOLBAR_STYLE_UNIFIED = 3  # NSWindowToolbarStyleUnified
 _TITLE_HIDDEN = 1  # NSWindowTitleHidden
 _SEPARATOR_NONE = 1  # NSTitlebarSeparatorStyleNone
 
+_ZOOM_BUTTON = 2  # NSWindowZoomButton, the rightmost traffic light
+
 _runtime = None
+
+
+class _Rect(Structure):
+    _fields_ = [("x", c_double), ("y", c_double), ("w", c_double), ("h", c_double)]
 
 
 def _objc():  # noqa: ANN202 - ctypes.CDLL | None
@@ -111,3 +118,25 @@ def unify(view_id: int) -> bool:
     except Exception:  # noqa: BLE001 - optional cosmetics, never fatal
         return False
     return True
+
+
+def lights_end(view_id: int) -> int | None:
+    """Where the traffic lights end, in points from the window's left edge
+    (the right edge of the green button), or None when unknown. The toolbar
+    starts its first button a little after it."""
+    # An NSRect comes back in registers on arm64 only (Archy's macOS build);
+    # elsewhere it would need objc_msgSend_stret.
+    if sys.platform != "darwin" or not view_id or platform.machine() != "arm64":
+        return None
+    try:
+        window = _send(c_void_p(view_id), "window")
+        if not window:
+            return None
+        button = _send(window, "standardWindowButton:", _ZOOM_BUTTON, argtypes=(c_long,))
+        if not button:
+            return None
+        frame = _send(button, "frame", restype=_Rect)
+        end = frame.x + frame.w
+    except Exception:  # noqa: BLE001 - optional cosmetics, never fatal
+        return None
+    return round(end) if 20 <= end <= 200 else None

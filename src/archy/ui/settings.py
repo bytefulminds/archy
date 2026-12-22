@@ -12,8 +12,10 @@ from archy.i18n import tr
 # nothing extra needs writing. Every getter has a sensible default so a fresh
 # install behaves exactly as before this screen existed.
 
-# View indices match the segmented switch order in the toolbar.
-VIEW_KEYS = ("view.list", "view.compact", "view.thumbnails", "view.large_thumbnails")
+# View indices match the segmented switch order in the toolbar. (Before the
+# thumbnail size became a slider, 3 was "large thumbnails"; it reads as 2.)
+VIEW_KEYS = ("view.list", "view.compact", "view.thumbnails")
+_OLD_LARGE_VIEW = 3
 
 
 def view_labels() -> tuple[str, ...]:
@@ -41,7 +43,8 @@ _HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 _DEFAULTS = {
     "ui/language": "auto",  # "auto" (system language, else English) | a code ("nl")
-    "view/start": 3,  # Large thumbnails
+    "view/start": 2,  # Thumbnails
+    "view/tile_size": 0,  # the thumbnail size (0: not chosen yet, see tile_size)
     "view/compact_density": False,
     "slideshow/seconds": 4,
     # Sort order of every view: a column of the details table (0 Name, 1 Size,
@@ -131,7 +134,20 @@ class Settings:
     @property
     def start_view(self) -> int:
         v = self._get_int("view/start")
-        return v if 0 <= v < len(VIEW_KEYS) else 3
+        if v == _OLD_LARGE_VIEW:
+            return 2
+        return v if 0 <= v < len(VIEW_KEYS) else 2
+
+    @property
+    def tile_size(self) -> int:
+        """The thumbnail size of the slider. Not chosen yet: large for whoever
+        started in the old "large thumbnails" view, else the default."""
+        from archy.ui.grid_delegate import DEFAULT_TILE, LARGE_TILE, MAX_TILE, MIN_TILE
+
+        size = self._get_int("view/tile_size")
+        if size <= 0:
+            return LARGE_TILE if self._get_int("view/start") == _OLD_LARGE_VIEW else DEFAULT_TILE
+        return max(MIN_TILE, min(MAX_TILE, size))
 
     @property
     def sort_column(self) -> int:

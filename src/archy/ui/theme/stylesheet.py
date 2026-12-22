@@ -172,6 +172,17 @@ _TEMPLATE = """
 
     /* ---- file panel ---- */
     QFrame#filePanel {{ background: {CONTENT}; border: none; }}
+    /* the start page: a place to drop an archive */
+    QFrame#dropZone {{
+        background: transparent;
+        border: 2px dashed {BORDER_STRONG};
+        border-radius: 12px;
+    }}
+    QFrame#dropZone[dropping="true"] {{
+        background: {_FILL_ACCENT_07}; border: 2px dashed {ACCENT};
+    }}
+    QLabel#startTitle {{ color: {TEXT_PRIMARY}; font-size: 17px; font-weight: 600; }}
+    QLabel#startText {{ color: {TEXT_SECONDARY}; font-size: 13px; }}
     QFrame#archiveNotice {{
         background: {_FILL_WARNING_14};
         border: none;

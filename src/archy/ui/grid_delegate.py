@@ -23,9 +23,13 @@ from archy.ui.archive_model import NODE_ROLE, category_of, icon_of
 #    file whose kind is not obvious without a picture.
 
 # Tiles grow with the width of the view, up to this factor of their base size
-# (with one or two columns they would get very large, and blurry: thumbnails
-# are decoded at 240 px).
+# (with one or two columns they would get very large), and not past MAX_SIDE:
+# thumbnails are decoded at 240 px and would get blurry.
 MAX_GROW = 1.6
+MAX_SIDE = 272
+
+# The size of the picture box, set with the slider in the status bar.
+MIN_TILE, DEFAULT_TILE, LARGE_TILE, MAX_TILE = 96, 136, 196, 256
 
 _WINDOWS = sys.platform == "win32"
 
@@ -38,10 +42,10 @@ _BADGE_CATS = ("video", "document", "other")
 
 
 class GridDelegate(QStyledItemDelegate):
-    def __init__(self, loader, parent=None, *, large: bool = False) -> None:  # noqa: ANN001
+    def __init__(self, loader, parent=None, *, side: int = DEFAULT_TILE) -> None:  # noqa: ANN001
         super().__init__(parent)
         self._loader = loader
-        self._large = large
+        self._side = side
         # In archive-search results, the secondary line shows the parent path
         # instead of the size, so a deep hit stays identifiable.
         self._search_mode = False
@@ -53,7 +57,8 @@ class GridDelegate(QStyledItemDelegate):
         # (tile width, tile height, icon size, label height): the picture is
         # square, the label holds the name and the size.
         label = 40
-        base = (196, 196 + label, 72, label) if self._large else (136, 136 + label, 56, label)
+        side = self._side
+        base = (side, side + label, round(side * 0.39), label)
         if self._compact:
             w, h, icon, label = base
             self._base = (int(w * 0.82), int(w * 0.82) + label, int(icon * 0.85), label)
@@ -81,7 +86,8 @@ class GridDelegate(QStyledItemDelegate):
         room = width - spacing - 2  # Qt wraps a tile that would end exactly at the edge
         columns = max(1, room // (base_w + spacing))
         cell_w = room // columns - spacing
-        return max(base_w, min(cell_w, int(base_w * MAX_GROW)))
+        grow = max(base_w, min(int(base_w * MAX_GROW), MAX_SIDE))
+        return max(base_w, min(cell_w, grow))
 
     def fit(self, width: int, spacing: int) -> bool:
         """Size the tiles for a view ``width`` px wide; True when they changed."""
@@ -92,6 +98,19 @@ class GridDelegate(QStyledItemDelegate):
 
     def set_search_mode(self, on: bool) -> None:
         self._search_mode = on
+
+    def set_side(self, side: int) -> bool:
+        """The picture box size (the slider); True when it changed."""
+        side = max(MIN_TILE, min(MAX_TILE, int(side)))
+        if side == self._side:
+            return False
+        self._side = side
+        self._apply_metrics()
+        return True
+
+    @property
+    def side(self) -> int:
+        return self._side
 
     def set_compact(self, on: bool) -> None:
         if on != self._compact:

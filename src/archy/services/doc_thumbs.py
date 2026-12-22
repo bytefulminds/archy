@@ -33,14 +33,29 @@ _RENDERED[".markdown"] = "markdown"
 
 _PAPER = QColor("#F6F7F9")
 _INK = QColor("#2B3138")
-_EDITOR = QColor("#1E1E1E")  # the code colours of the text preview (VS Code Dark+)
-_EDITOR_TEXT = QColor("#C8CDD2")
-_EDITOR_DIM = QColor("#6E7681")
+# The first lines of a text file are drawn like the text preview, on a dark
+# or a light editor (the app's appearance, see set_dark).
+_EDITORS = {
+    True: (QColor("#1E1E1E"), QColor("#C8CDD2"), QColor("#6E7681")),
+    False: (QColor("#F4F6F8"), QColor("#3A424A"), QColor("#8D969E")),
+}
+_editor = _EDITORS[True]
+
+
+def set_dark(dark: bool) -> None:
+    """Draw the text thumbnails made from now on for a dark (or light) app."""
+    global _editor
+    _editor = _EDITORS[bool(dark)]
 
 
 def _extension(name: str) -> str:
     dot = name.rfind(".")
     return name[dot:].lower() if dot != -1 else ""
+
+
+def is_rendered(name: str) -> bool:
+    """HTML or Markdown: shown as a rendered page, not as lines of text."""
+    return _extension(name) in _RENDERED
 
 
 def is_pdf(name: str) -> bool:
@@ -49,7 +64,7 @@ def is_pdf(name: str) -> bool:
 
 def text_thumbnail(data: bytes, name: str) -> QImage:
     """A rendered page for HTML/Markdown, else the first lines of the text on
-    a dark editor background. A null image for binary data."""
+    the editor background (dark or light). A null image for binary data."""
     head = data[:TEXT_BYTES]
     if not head or looks_binary(head):
         return QImage()
@@ -99,8 +114,9 @@ def _rendered_page(text: str, kind: str) -> QImage:
 
 
 def _text_lines(text: str) -> QImage:
+    background, ink, dim_ink = _editor
     image = QImage(WIDTH, HEIGHT, QImage.Format.Format_RGB32)
-    image.fill(_EDITOR)
+    image.fill(background)
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
     font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
@@ -114,7 +130,7 @@ def _text_lines(text: str) -> QImage:
     for i, line in enumerate(lines):
         stripped = line.lstrip()
         dim = stripped.startswith(("#", "//", "--", ";", "<!--", "/*", "*"))
-        painter.setPen(_EDITOR_DIM if dim else _EDITOR_TEXT)
+        painter.setPen(dim_ink if dim else ink)
         painter.drawText(left, top + (i + 1) * line_height - 3, line[:60])
     painter.end()
     return image

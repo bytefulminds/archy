@@ -341,8 +341,14 @@ class EditingMixin:
     def dragEnterEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
+            if self._backend is None:
+                self._show_drop_hint(True)
+
+    def dragLeaveEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        self._show_drop_hint(False)
 
     def dropEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        self._show_drop_hint(False)
         paths = [
             Path(u.toLocalFile())
             for u in event.mimeData().urls()

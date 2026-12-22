@@ -259,6 +259,11 @@ def set_mode(mode: str) -> None:
         _SCRIM_SOFT=SCRIM_SOFT,
     )
     _apply_accent()
+    # The first lines of a text file in a thumbnail are drawn like the text
+    # preview: on a light or a dark editor.
+    from archy.services import doc_thumbs
+
+    doc_thumbs.set_dark(dark)
 
 
 def set_accent(primary: str | None = None, secondary: str | None = None) -> None:

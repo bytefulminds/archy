@@ -27,7 +27,6 @@
     "view.list": "List",
     "view.compact": "Compact",
     "view.thumbnails": "Thumbnails",
-    "view.large_thumbnails": "Large thumbnails",
     "open.filter": "Archives ({patterns});;All files (*)",
     "sidebar.title": "Folders",
     "sidebar.archive": "Archive",
@@ -486,6 +485,10 @@
     "action.close_archive": "Close archive",
     "settings.recent": "Recent archives:",
     "settings.remember_recent": "Remember recently opened archives",
-    "settings.recent_hint": "Only their names and where they are, for the sidebar. Off forgets the list."
+    "settings.recent_hint": "Only their names and where they are, for the sidebar. Off forgets the list.",
+    "start.title": "Open an archive",
+    "start.text": "Drop a zip, 7z, tar or rar file here to look inside, without unpacking it.",
+    "start.open": "Choose an archive...",
+    "start.hint": "or press {shortcut}"
   }
 }

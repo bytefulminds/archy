@@ -123,7 +123,7 @@ class OpeningMixin:
         self._searching = False
         self._search_scope = "archive"
         self._scope_actions["archive"].setChecked(True)
-        for view in (self._grid, self._large):
+        for view in (self._grid,):
             view.itemDelegate().set_search_mode(False)
         self._search.setPlaceholderText(tr("header.search"))
         if self._search.text():
@@ -199,7 +199,7 @@ class OpeningMixin:
         self._searching = False
         self._search_scope = "archive"
         self._scope_actions["archive"].setChecked(True)
-        for view in (self._grid, self._large):
+        for view in (self._grid,):
             view.itemDelegate().set_search_mode(False)
         self._search.setPlaceholderText(tr("header.search"))
         self._archive_encrypted = False
@@ -246,6 +246,7 @@ class OpeningMixin:
     def _update_open_state(self) -> None:
         has_archive = self._backend is not None
         self._refresh_action.setEnabled(has_archive)
+        self._panel_pages.setCurrentIndex(1 if has_archive else 0)
         self._close_action.setEnabled(has_archive)
         self._update_extract_button()
         self._extract_menu_button.setEnabled(has_archive)

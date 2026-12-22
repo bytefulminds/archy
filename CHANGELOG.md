@@ -44,9 +44,14 @@ next release.
   for unsaved changes and a button to close it), the kinds of files to show
   and recent archives. The path says "Edited" while there are unsaved
   changes.
-- Three views in the toolbar (list, compact, thumbnails); the size of the
-  thumbnails is the slider at the right of the status bar. The button that
-  finds the selection again moved to the left of the status bar.
+- Three views in the toolbar (list, compact, thumbnails). The size of the
+  thumbnails is a slider at the right of the status bar, from small to large
+  in steps, and Archy remembers it; "Large thumbnails" as a start view became
+  thumbnails at a large size. The button that finds the selection again moved
+  to the left of the status bar.
+- With no archive open, the window shows a place to drop one, with a button to
+  choose one.
+- The thumbnails of text and code files follow the light or dark appearance.
 - A long path folds up when it does not fit: the folders between the archive
   and the current one become "…", still clickable, with the name when you
   point at them.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import (
     Qt,
+    QTimer,
 )
 from PySide6.QtWidgets import (
     QWidget,
@@ -79,6 +80,8 @@ class WindowFrameMixin:
         if MAC:
             # The traffic lights centred in the toolbar (see mac_titlebar.py).
             mac_titlebar.unify(int(self.winId()))
+            # The lights move once the unified bar is laid out: measure after.
+            QTimer.singleShot(0, self._fit_traffic_lights)
         # The native window exists now (Qt may make a new one, e.g. on macOS
         # when a web page first needs a GPU surface): the mouse's back and
         # forward buttons are filtered there, for the whole window.

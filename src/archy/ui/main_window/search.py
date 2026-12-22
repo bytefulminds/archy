@@ -52,7 +52,7 @@ class SearchMixin:
         self._proxy.set_name_filter("")  # the flat result list is already filtered
         matches = [node for node in self._walk_nodes(self._nav[0]) if query in node.path.casefold()]
         self._searching = True
-        for view in (self._grid, self._large):
+        for view in (self._grid,):
             view.itemDelegate().set_search_mode(True)
         self._model.set_rows(matches)
         self._rebuild_breadcrumb()
@@ -70,7 +70,7 @@ class SearchMixin:
         if not self._searching:
             return
         self._searching = False
-        for view in (self._grid, self._large):
+        for view in (self._grid,):
             view.itemDelegate().set_search_mode(False)
         self._refresh_folder()
 
@@ -84,7 +84,7 @@ class SearchMixin:
         self._searching = False
         self._search_scope = "archive"
         self._scope_actions["archive"].setChecked(True)
-        for view in (self._grid, self._large):
+        for view in (self._grid,):
             view.itemDelegate().set_search_mode(False)
         self._search.blockSignals(True)
         self._search.clear()

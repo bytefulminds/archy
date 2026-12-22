@@ -1316,7 +1316,9 @@ def test_thumbnail_tiles_grow_to_fill_the_row(tmp_path) -> None:  # noqa: ANN001
     import zipfile
 
     from archy.ui import theme
-    from archy.ui.grid_delegate import MAX_GROW
+    from archy.ui.grid_delegate import DEFAULT_TILE as GRID_DEFAULT_TILE
+    from archy.ui.grid_delegate import LARGE_TILE as GRID_LARGE_TILE
+    from archy.ui.grid_delegate import MAX_GROW, MAX_SIDE
     from archy.ui.main_window import MainWindow
 
     archive = tmp_path / "photos.zip"
@@ -1329,9 +1331,12 @@ def test_thumbnail_tiles_grow_to_fill_the_row(tmp_path) -> None:  # noqa: ANN001
     window.resize(1200, 800)
     window.show()
     _open(window, archive)
-    for view_index, view in ((2, window._grid), (3, window._large)):
-        window._switch_view(view_index)
+    view = window._grid
+    for side in (GRID_DEFAULT_TILE, GRID_LARGE_TILE):  # two slider positions
+        window._switch_view(2)
+        window._tile_slider.setValue(side)
         base_w = view.itemDelegate()._base[0]
+        grow = max(base_w, min(int(base_w * MAX_GROW), MAX_SIDE))
         widths = set()
         for width in (950, 1080, 1210, 1500):
             window.resize(width, 800)
@@ -1348,9 +1353,9 @@ def test_thumbnail_tiles_grow_to_fill_the_row(tmp_path) -> None:  # noqa: ANN001
             # The row is filled: what is left is less than the spacing plus a
             # scroll bar, never most of a tile (unless the tiles are as large
             # as they may get, with one or two columns).
-            capped = first.width() == int(base_w * MAX_GROW)
+            capped = first.width() == grow
             assert gap < 30 or capped, (width, gap, first.width())
-            assert base_w <= first.width() <= base_w * MAX_GROW
+            assert base_w <= first.width() <= grow
             widths.add(first.width())
         assert len(widths) > 1  # the tiles follow the width
     window.close()
@@ -2216,8 +2221,13 @@ def test_the_toolbar_follows_the_selection_and_the_panels(tmp_path) -> None:  # 
     assert window._sidebar.isVisible() and window._preview_panel.isVisible()
 
     window._switch_view(2)
-    window._tile_slider.setValue(1)
-    assert window._views.currentIndex() == 3
+    window._tile_slider.setValue(window._tile_slider.minimum())
+    before = window._grid.itemDelegate().sizeHint(None, None).height()
+    window._tile_slider.setValue(window._tile_slider.maximum())
+    assert window._grid.itemDelegate().sizeHint(None, None).height() > before
+    assert window._settings.tile_size == window._tile_slider.maximum()
+    window._switch_view(3)  # the old "large thumbnails": the same view
+    assert window._views.currentIndex() == 2
     assert window._view_group.checkedId() == 2
     window._switch_view(0)
     assert not window._tile_size.isVisible()
@@ -2226,4 +2236,5 @@ def test_the_toolbar_follows_the_selection_and_the_panels(tmp_path) -> None:  # 
     window.close_archive()
     app.processEvents()
     assert window._recent_list.count() >= 1  # listed again once closed
+    assert window._panel_pages.currentWidget() is window._start_page
     window.close()

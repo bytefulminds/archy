@@ -954,6 +954,6 @@ class PreviewMixin:
             timer.start()
 
     def _repaint_grids(self) -> None:
-        for view in (self._grid, self._large):
+        for view in (self._grid,):
             if view.isVisible():
                 view.viewport().update()

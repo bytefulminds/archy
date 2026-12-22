@@ -6,7 +6,7 @@ from PySide6.QtCore import (
     QSize,
     Qt,
 )
-from PySide6.QtGui import QAction, QActionGroup
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QListView,
     QMenu,
+    QPushButton,
     QSlider,
     QStackedWidget,
     QTableView,
@@ -28,7 +29,7 @@ from archy.services.formatting import format_modified
 from archy.services.preview import PreviewKind, kind_for_name
 from archy.ui import theme
 from archy.ui.archive_model import NAME_TIME_COLUMN
-from archy.ui.grid_delegate import GridDelegate, TileGridView
+from archy.ui.grid_delegate import LARGE_TILE, MAX_TILE, MIN_TILE, GridDelegate, TileGridView
 from archy.ui.main_window.constants import FOOTER_HEIGHT
 from archy.ui.settings import view_labels
 from archy.ui.widgets import IconLabel
@@ -55,18 +56,76 @@ class FilePanelMixin:
         self._views = QStackedWidget()
         self._table = self._build_table()
         self._compact = self._build_compact_view()
-        self._grid = self._build_grid_view(large=False)
-        self._large = self._build_grid_view(large=True)
-        for view in (self._table, self._compact, self._grid, self._large):
+        self._grid = self._build_grid_view()
+        # One thumbnail view; its size is the slider. ``_large`` and view
+        # index 3 stay as names for it (older settings, the large preset).
+        self._large = self._grid
+        for view in (self._table, self._compact, self._grid):
             view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             view.customContextMenuRequested.connect(
                 lambda pos, v=view: self._show_context_menu(v, pos)
             )
             self._views.addWidget(view)
         self._views.setCurrentIndex(2)
-        col.addWidget(self._views, stretch=1)
+        # Without an archive the list makes room for the start page.
+        self._panel_pages = QStackedWidget()
+        self._panel_pages.addWidget(self._build_start_page())
+        self._panel_pages.addWidget(self._views)
+        col.addWidget(self._panel_pages, stretch=1)
         col.addWidget(self._build_status_strip())
         return panel
+
+    def _build_start_page(self) -> QWidget:
+        """What the file list shows with no archive open: a place to drop one
+        and a button to choose one (recent archives are in the sidebar)."""
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(32, 32, 32, 32)
+        zone = QFrame()
+        zone.setObjectName("dropZone")
+        zone.setProperty("dropping", False)
+        zone.setMaximumSize(460, 300)
+        col = QVBoxLayout(zone)
+        col.setContentsMargins(28, 28, 28, 28)
+        col.setSpacing(8)
+        icon = IconLabel("archive", 48, theme.TEXT_DISABLED)
+        title = QLabel(tr("start.title"))
+        title.setObjectName("startTitle")
+        text = QLabel(tr("start.text"))
+        text.setObjectName("startText")
+        text.setWordWrap(True)
+        button = QPushButton(tr("start.open"))
+        button.setObjectName("primaryAction")
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(self.open_archive_dialog)
+        shortcut = QKeySequence(QKeySequence.StandardKey.Open).toString(
+            QKeySequence.SequenceFormat.NativeText
+        )
+        hint = QLabel(tr("start.hint", shortcut=shortcut))
+        hint.setObjectName("startText")
+        for widget in (title, text, hint):
+            widget.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        col.addStretch(1)
+        col.addWidget(icon, alignment=Qt.AlignmentFlag.AlignHCenter)
+        col.addSpacing(6)
+        col.addWidget(title)
+        col.addWidget(text)
+        col.addSpacing(8)
+        col.addWidget(button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        col.addWidget(hint)
+        col.addStretch(1)
+        outer.addWidget(zone, alignment=Qt.AlignmentFlag.AlignCenter)
+        self._drop_zone = zone
+        self._start_page = page
+        return page
+
+    def _show_drop_hint(self, on: bool) -> None:
+        """Highlight the drop zone while an archive is dragged over the window."""
+        zone = self._drop_zone
+        if zone.property("dropping") != on:
+            zone.setProperty("dropping", on)
+            zone.style().unpolish(zone)
+            zone.style().polish(zone)
 
     def _build_archive_notice(self) -> QWidget:
         """A noticeable (not alarming) strip about the open archive, such as a
@@ -150,8 +209,8 @@ class FilePanelMixin:
         return bar
 
     def _build_tile_size(self) -> QWidget:
-        """The size of the thumbnails (small or large), at the right of the
-        status bar and only in the thumbnail view, like the Finder."""
+        """The size of the thumbnails, at the right of the status bar and
+        only in the thumbnail view, like the Finder. Remembered."""
         box = QWidget()
         box.setObjectName("tileSize")
         layout = QHBoxLayout(box)
@@ -161,11 +220,13 @@ class FilePanelMixin:
         large = IconLabel("apps", 16, theme.TEXT_SECONDARY)
         slider = QSlider(Qt.Orientation.Horizontal)
         slider.setObjectName("tileSlider")
-        slider.setRange(0, 1)
-        slider.setPageStep(1)
-        slider.setFixedWidth(64)
+        slider.setRange(MIN_TILE, MAX_TILE)
+        slider.setSingleStep(8)
+        slider.setPageStep(32)
+        slider.setFixedWidth(96)
         slider.setToolTip(tr("toolbar.tile_size"))
-        slider.valueChanged.connect(lambda value: self._switch_view(2 + value))
+        slider.setValue(self._settings.tile_size)
+        slider.valueChanged.connect(self._set_tile_side)
         layout.addWidget(small)
         layout.addWidget(slider)
         layout.addWidget(large)
@@ -369,7 +430,7 @@ class FilePanelMixin:
         view.doubleClicked.connect(self._on_double_clicked)
         return view
 
-    def _build_grid_view(self, *, large: bool) -> QListView:
+    def _build_grid_view(self) -> QListView:
         view = TileGridView()
         view.setModel(self._proxy)
         view.setModelColumn(0)
@@ -384,24 +445,33 @@ class FilePanelMixin:
         view.setMovement(QListView.Movement.Static)
         view.setUniformItemSizes(True)
         view.setSpacing(6)
-        view.setItemDelegate(GridDelegate(self._thumbs, view, large=large))
+        view.setItemDelegate(GridDelegate(self._thumbs, view, side=self._settings.tile_size))
         view.doubleClicked.connect(self._on_double_clicked)
         return view
 
+    def _set_tile_side(self, side: int) -> None:
+        """The slider moved: resize the tiles, keeping the current item in
+        view, and remember the size."""
+        if self._grid.itemDelegate().set_side(side):
+            self._grid.fit_tiles()
+            self._grid.scheduleDelayedItemsLayout()
+            self._grid.viewport().update()
+            current = self._selection.currentIndex()
+            if current.isValid() and self._views.currentIndex() == 2:
+                self._grid.scrollTo(current)
+        self._settings.set("view/tile_size", self._grid.itemDelegate().side)
+
     def _switch_view(self, index: int) -> None:
+        if index >= 3:
+            # The old "large thumbnails" view: thumbnails, at least that size.
+            index = 2
+            if self._tile_slider.value() < LARGE_TILE:
+                self._tile_slider.setValue(LARGE_TILE)
         self._views.setCurrentIndex(index)
-        # The toolbar has one button for both thumbnail sizes; the slider in
-        # the status bar picks the size.
-        button = self._view_group.button(min(index, 2))
+        button = self._view_group.button(index)
         if button is not None and not button.isChecked():
             button.setChecked(True)
-        slider = getattr(self, "_tile_slider", None)
-        if slider is not None:
-            if index >= 2 and slider.value() != index - 2:
-                slider.blockSignals(True)
-                slider.setValue(index - 2)
-                slider.blockSignals(False)
-            self._tile_size.setVisible(index >= 2)
+        self._tile_size.setVisible(index == 2)
         view_label = view_labels()[index]
         text = self._folder_hint.text()
         if "·" in text:
@@ -416,7 +486,7 @@ class FilePanelMixin:
             self._warm_folder()
 
     def _thumb_view_active(self) -> bool:
-        return self._views.currentIndex() in (2, 3)
+        return self._views.currentIndex() == 2
 
     def _warm_folder(self) -> None:
         """Start the one-pass folder prefetch (once per folder). Videos are
