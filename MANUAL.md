@@ -126,7 +126,7 @@ selected file large over the window, with the same preview: zoom a photo, play
 a video, read a document, switch a page to its source. The arrow keys go to the
 previous and next file; Space, Esc or a click beside it closes it. For a video
 or music Space stays play and pause, so Quick Look opens with its button or
-from the menus.
+from the menus; the video or song goes on where it was.
 
 **Photos and images.** JPEG, PNG, WebP, HEIC (iPhone photos), AVIF, TIFF, GIF,
 BMP, ICO and SVG. Photos are always shown upright, following the camera's

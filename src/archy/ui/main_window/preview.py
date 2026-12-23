@@ -422,6 +422,7 @@ class PreviewMixin:
         if self._ql is not None:
             # Quick Look is open: the next file shows there, large.
             self._ql.set_content(widget)
+            self._resume_media_place(widget)
             return
         # Controls/inputs keep a 10px margin from the window edges; only pannable
         # media (images, PDF) is shown edge to edge.
@@ -432,6 +433,7 @@ class PreviewMixin:
             self._preview_layout.setContentsMargins(8, 8, 8, 8)
         self._preview_layout.addWidget(widget)
         self._bind_stage_overlay(widget)
+        self._resume_media_place(widget)  # back from Quick Look: where it was
         # A video preview takes keyboard focus so Space (play/pause) and the
         # wheel (frame-step while paused) work right after selecting it.
         if hasattr(widget, "_video_player"):

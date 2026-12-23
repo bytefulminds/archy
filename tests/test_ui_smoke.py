@@ -2342,8 +2342,8 @@ def test_all_details_unfold_under_the_preview(tmp_path) -> None:  # noqa: ANN001
 def test_space_opens_quick_look_and_the_arrows_step(tmp_path) -> None:  # noqa: ANN001
     import zipfile
 
-    from PySide6.QtCore import QEvent, Qt
-    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
 
     from archy.ui.main_window import MainWindow
 
@@ -2362,9 +2362,9 @@ def test_space_opens_quick_look_and_the_arrows_step(tmp_path) -> None:  # noqa: 
         app.processEvents()
 
     def press(widget, key) -> None:  # noqa: ANN001
-        app.sendEvent(
-            widget, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, " ")
-        )
+        # Through the window system, so shortcuts see it as a real key press.
+        widget.activateWindow()
+        QTest.keyClick(widget, key)
         for _ in range(5):
             app.processEvents()
 

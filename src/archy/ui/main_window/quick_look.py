@@ -3,15 +3,11 @@ from __future__ import annotations
 import contextlib
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
-    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
-    QPlainTextEdit,
-    QTextEdit,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -41,6 +37,22 @@ class QuickLook(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         self._on_close = on_close
         self._content: QWidget | None = None
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        # Keys as shortcuts on this widget, not a filter on the application:
+        # that one sees every event of a web page's internals too, and
+        # crashed on them (macOS, QtWebEngine). A field that takes the key
+        # itself (typing, the find bar) keeps it.
+        for keys, slot in (
+            ("Esc", self.close_look),
+            ("Space", self._space),
+            ("Left", lambda: on_step(-1)),
+            ("Up", lambda: on_step(-1)),
+            ("Right", lambda: on_step(1)),
+            ("Down", lambda: on_step(1)),
+        ):
+            shortcut = QShortcut(QKeySequence(keys), self)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(slot)
 
         self._card = QFrame(self)
         self._card.setObjectName("quickLookCard")
@@ -153,6 +165,14 @@ class QuickLook(QWidget):
     def close_look(self) -> None:
         self._on_close()
 
+    def _space(self) -> None:
+        """Play or pause a video or music; close for anything else."""
+        toggle = getattr(self._content, "_zx_toggle", None)
+        if toggle is not None:
+            toggle()
+        else:
+            self.close_look()
+
     def paintEvent(self, _event) -> None:  # noqa: ANN001, N802 - Qt override
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor(0, 0, 0, 115))
@@ -162,54 +182,6 @@ class QuickLook(QWidget):
             self.close_look()  # a click beside the card
             return
         super().mousePressEvent(event)
-
-
-def _typing_in(widget: QWidget | None) -> bool:
-    """Focus in a field that takes Space and the arrows itself."""
-    if isinstance(widget, QLineEdit):
-        return True
-    if isinstance(widget, (QPlainTextEdit, QTextEdit)):
-        return not widget.isReadOnly()
-    return False
-
-
-class _QuickLookKeys(QObject):
-    """While Quick Look is open: Esc and Space close it, the arrows step
-    through the files, wherever the focus is in it (but not while typing in
-    a field, and Space stays play and pause for a video)."""
-
-    def __init__(self, window) -> None:  # noqa: ANN001 - MainWindow
-        super().__init__(window)
-        self._window = window
-
-    def eventFilter(self, _obj, event) -> bool:  # noqa: ANN001, N802 - Qt override
-        if event.type() != QEvent.Type.KeyPress:
-            return False
-        look = self._window._ql
-        if look is None or not look.isVisible():
-            return False
-        focus = QApplication.focusWidget()
-        if focus is not None and not look.isAncestorOf(focus) and focus is not look:
-            return False  # a dialog or another window
-        key = event.key()
-        if key == Qt.Key.Key_Escape:
-            self._window.close_quick_look()
-            return True
-        if _typing_in(focus):
-            return False
-        content = look.content
-        if key == Qt.Key.Key_Space:
-            if content is not None and getattr(content, "_zx_toggle", None) is not None:
-                return False  # the video or the music plays or pauses
-            self._window.close_quick_look()
-            return True
-        if key in (Qt.Key.Key_Left, Qt.Key.Key_Up):
-            self._window._navigate_media(-1)
-            return True
-        if key in (Qt.Key.Key_Right, Qt.Key.Key_Down):
-            self._window._navigate_media(1)
-            return True
-        return False
 
 
 class _ListSpace(QObject):
@@ -235,9 +207,6 @@ class QuickLookMixin:
     """
 
     def _init_quick_look(self) -> None:
-        # Only while Quick Look is open: a filter on the whole application
-        # sees every event, which costs time on each one.
-        self._ql_keys = _QuickLookKeys(self)
         self._list_space = _ListSpace(self)
         for view in (self._table, self._compact, self._grid):
             view.installEventFilter(self._list_space)
@@ -292,10 +261,10 @@ class QuickLookMixin:
             self._quick_look_full_screen,
         )
         self._ql = look
-        QApplication.instance().installEventFilter(self._ql_keys)
         look.set_titles(self._preview_title.full_text(), self._preview_sub.full_text())
         look.open_look()
         # The column lets go of its preview (a video stops) and says where it is.
+        self._keep_media_place(self._shown_preview())
         self._show_stage_overlay(False)
         self._clear_preview_widget()
         hint = QLabel(tr("quicklook.shown"))
@@ -311,7 +280,7 @@ class QuickLookMixin:
             return
         self._stage_editor()  # typing in Quick Look is kept too
         self._ql = None
-        QApplication.instance().removeEventFilter(self._ql_keys)
+        self._keep_media_place(look.content)
         look.release()
         look.hide()
         look.deleteLater()
@@ -324,6 +293,51 @@ class QuickLookMixin:
             else:
                 self._show_folder_summary()
         self._current_view().setFocus()
+
+    # -------------------------------------------- where a video or song was
+    def _keep_media_place(self, widget: QWidget | None) -> None:
+        """Remember where a video or song is (and whether it plays), so the
+        preview made next for the same file goes on from there."""
+        player = getattr(widget, "_video_player", None) if widget is not None else None
+        current = self._selection.currentIndex()
+        node = self._node_at(current) if current.isValid() else None
+        if player is None or node is None:
+            self._media_place = None
+            return
+        playing = player.playbackState() == type(player).PlaybackState.PlayingState
+        self._media_place = (node.path, player.position(), playing)
+
+    def _resume_media_place(self, widget: QWidget) -> None:
+        """A new preview of the file just left: the same position, playing
+        again if it was."""
+        place = getattr(self, "_media_place", None)
+        player = getattr(widget, "_video_player", None)
+        if place is None or player is None:
+            return
+        self._media_place = None
+        current = self._selection.currentIndex()
+        node = self._node_at(current) if current.isValid() else None
+        path, position, playing = place
+        if node is None or node.path != path:
+            return
+        status = type(player).MediaStatus
+
+        def resume() -> None:
+            player.setPosition(position)
+            toggle = getattr(widget, "_zx_toggle", None)
+            if playing and toggle is not None:
+                toggle()  # through the bar's own button, so its icon follows
+
+        if player.mediaStatus() in (status.LoadedMedia, status.BufferedMedia):
+            resume()
+            return
+
+        def on_status(value) -> None:  # noqa: ANN001
+            if value in (status.LoadedMedia, status.BufferedMedia):
+                player.mediaStatusChanged.disconnect(on_status)
+                resume()
+
+        player.mediaStatusChanged.connect(on_status)
 
     def _quick_look_full_screen(self) -> None:
         self.close_quick_look()
