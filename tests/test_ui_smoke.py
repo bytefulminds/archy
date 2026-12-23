@@ -1861,6 +1861,32 @@ def test_mouse_back_works_anywhere_in_the_window(tmp_path) -> None:  # noqa: ANN
     assert where() == "a/b"
     press(Press, window._preview_panel, Qt.MouseButton.LeftButton)  # other buttons pass
     assert where() == "a/b"
+
+    # Mouse software on macOS (Logitech Options+) sends the side buttons as a
+    # swipe: 180 degrees is back, 0 is forward, up and down do nothing.
+    from PySide6.QtGui import QNativeGestureEvent, QPointingDevice
+
+    def swipe(angle: float) -> None:
+        point = QPointF(window._sidebar.mapTo(window, window._sidebar.rect().center()))
+        event = QNativeGestureEvent(
+            Qt.NativeGestureType.SwipeNativeGesture,
+            QPointingDevice.primaryPointingDevice(),
+            3,
+            point,
+            point,
+            point,
+            angle,
+            QPointF(),
+            0,
+        )
+        QApplication.sendEvent(window.windowHandle(), event)
+
+    swipe(180.0)
+    assert where() == "a"
+    swipe(0.0)
+    assert where() == "a/b"
+    swipe(90.0)
+    assert where() == "a/b"
     window.close()
 
 

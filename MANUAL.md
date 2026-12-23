@@ -75,7 +75,9 @@ files.
 - **Filter the current folder** with **Ctrl+F**.
 - **Back and forward** through the folders you visited with the arrows at the
   left of the path, the mouse's back and forward buttons (anywhere in the
-  window), or **Alt+Left** / **Alt+Right** (**Cmd+[** / **Cmd+]** on macOS).
+  window), a swipe left or right (on macOS: three fingers on the trackpad, or a
+  mouse whose software sends a swipe), or **Alt+Left** / **Alt+Right**
+  (**Cmd+[** / **Cmd+]** on macOS).
 - **Find the selection again:** after scrolling away in a long folder, the
   round button with the target, at the far left of the status bar, scrolls the
   selected file back into the middle of the view.
@@ -346,7 +348,7 @@ On macOS, read Cmd for Ctrl.
 | Filter the current folder | Ctrl+F |
 | Find in the previewed text file (click in the preview first) | Ctrl+F |
 | Go up one folder | Backspace |
-| Back / forward | Alt+Left / Alt+Right (Cmd+[ / Cmd+] on macOS), mouse buttons |
+| Back / forward | Alt+Left / Alt+Right (Cmd+[ / Cmd+] on macOS), mouse buttons, swipe |
 | Extract selection / everything | Ctrl+E / Ctrl+Shift+E |
 | Add files / new folder | Ctrl+Shift+A / Ctrl+Shift+N |
 | Rename / delete | F2 / Delete |

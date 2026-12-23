@@ -57,7 +57,12 @@ class MouseNavFilter(QObject):
     pointer: the preview's image view, a web page, the sidebar, the header
     all count. (Filters on a few views missed the presses that another child
     widget kept, which was most of the window.) A quick second press arrives
-    as a double click, so that counts as a press too."""
+    as a double click, so that counts as a press too.
+
+    A swipe counts as well: on macOS, mouse software such as Logitech Options+
+    sends its back and forward buttons as a swipe gesture (as a three-finger
+    swipe on the trackpad does), not as button presses. Qt gives its direction
+    as an angle: 180 is back, 0 is forward, as in Safari and the Finder."""
 
     def __init__(self, parent, on_step) -> None:  # noqa: ANN001 - QObject, (step: int) -> None
         super().__init__(parent)
@@ -75,6 +80,8 @@ class MouseNavFilter(QObject):
         self._watched = handle
 
     def eventFilter(self, _obj, event) -> bool:  # noqa: ANN001, N802 - Qt override
+        if event.type() == QEvent.Type.NativeGesture:
+            return self._swipe(event)
         if event.type() not in _MOUSE_PRESSES:
             return False
         button = event.button()
@@ -85,6 +92,18 @@ class MouseNavFilter(QObject):
             self._on_step(1)
             return True
         return False
+
+    def _swipe(self, event) -> bool:  # noqa: ANN001 - QNativeGestureEvent
+        if event.gestureType() != Qt.NativeGestureType.SwipeNativeGesture:
+            return False  # pinch, rotate, smart zoom: for the widgets
+        angle = round(event.value()) % 360
+        if angle == 180:
+            self._on_step(-1)
+            return True
+        if angle == 0:
+            self._on_step(1)
+            return True
+        return False  # up or down
 
 
 class NavigationMixin:

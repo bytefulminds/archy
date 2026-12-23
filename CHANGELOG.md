@@ -90,6 +90,9 @@ next release.
 
 ### Fixed
 
+- Back and forward with a mouse whose software sends a swipe for its side
+  buttons (Logitech Options+ on macOS, for one), and with a three-finger swipe
+  on the trackpad.
 - The toolbar's ⋯ menu showed the lock's whole explanation as one very wide
   line for an encrypted archive; it now says *Unlock for editing...* or *Lock
   again*.
