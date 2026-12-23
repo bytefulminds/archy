@@ -154,7 +154,7 @@ def _callout(icon: str, text: str) -> QFrame:
     layout.setContentsMargins(12, 9, 12, 9)
     layout.setSpacing(10)
     pic = QLabel()
-    pic.setPixmap(theme.symbol_icon(icon, 16, theme.ACCENT).pixmap(16, 16))
+    pic.setPixmap(theme.symbol_pixmap(icon, 16, theme.ACCENT))
     pic.setAlignment(Qt.AlignmentFlag.AlignTop)
     words = QLabel(text)
     words.setObjectName("settingsInfoText")
@@ -264,6 +264,10 @@ def open_settings(
     )
     general.row(tr("settings.language"), lang_combo)
     general.hint(tr("settings.language_hint", folder=str(i18n.user_language_dir())))
+    appearance_combo = _combo(
+        _choices("settings.appearance", ("system", "light", "dark")), settings.appearance
+    )
+    general.row(tr("settings.appearance"), appearance_combo)
     start_combo = _combo(
         [(label, str(i)) for i, label in enumerate(view_labels())], str(settings.start_view)
     )
@@ -297,6 +301,10 @@ def open_settings(
     remember_check = SoftToggle(tr("settings.remember_window"))
     remember_check.setChecked(settings.remember_window)
     general.row(tr("settings.on_quit"), remember_check)
+    recent_check = SoftToggle(tr("settings.remember_recent"))
+    recent_check.setChecked(settings.remember_recent)
+    general.row(tr("settings.recent"), recent_check)
+    general.hint(tr("settings.recent_hint"))
 
     general.section(tr("settings.section.updates"))
     update_was_on = settings.update_check == "on"
@@ -497,11 +505,15 @@ def open_settings(
         return False
 
     settings.set("ui/language", lang_combo.currentData())
+    settings.set("theme/appearance", appearance_combo.currentData())
     settings.set("view/start", int(start_combo.currentData()))
     settings.set("view/compact_density", density_check.isChecked())
     settings.set("slideshow/seconds", slideshow_spin.value())
     settings.set("preview/fill", fill_combo.currentData())
     settings.set("window/remember", remember_check.isChecked())
+    settings.set("recent/remember", recent_check.isChecked())
+    if not recent_check.isChecked():
+        settings.clear_recent()  # off forgets the list, not just hides it
     # Not decided yet ("ask") and left off: the first-start question stays.
     if settings.update_check != "ask" or update_check.isChecked() != update_was_on:
         settings.set("updates/check", "on" if update_check.isChecked() else "off")

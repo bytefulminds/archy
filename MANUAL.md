@@ -21,7 +21,9 @@ per version, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Opening archives
 
-Open an archive with **Ctrl+O**, by dropping it on the empty window, from the command
+Open an archive with **Ctrl+O**, with *Choose an archive...* on the start
+page, with *Open* under *Recent* in the sidebar (or one of the recent archives
+listed there), by dropping it on the window, from the command
 line (`archy ~/Backups/photos.7z`), with "Open with" on Windows and Linux, or by
 dropping it on the Dock icon on macOS.
 
@@ -40,24 +42,44 @@ without freezing the window.
 
 ## Browsing
 
-Walk the folders of an archive like a normal folder. Four views: **list**,
-**compact**, **thumbnails** and **large thumbnails**. In the thumbnail views
+Walk the folders of an archive like a normal folder. The toolbar at the top
+is also the window's title bar: from left to right the sidebar on and off,
+back and forward, the path, the views, sorting, *Save* (only with unsaved
+changes), *Extract*, the preview on and off, search, and **⋯** with the rest
+(open, close, add files, new folder, slideshow, full screen, refresh,
+settings, keyboard shortcuts). The sidebar shows the open archive with its
+size, the lock and a button to close it, the kinds of files to show, and recent
+archives; right-click a recent archive to take it off the list, or to clear the
+whole list (the archives themselves stay where they are). In a narrow
+window the toolbar folds up: search becomes a button (Ctrl+F opens it too), Save
+and Extract keep only their icon and the views become one menu.
+
+Three views: **list**, **compact** and **thumbnails**; the slider at the right
+of the status bar makes the thumbnails smaller or larger (Archy remembers the
+size). In the thumbnail view
 the tiles grow with the width of the list until another column fits, so a
 row is always filled. Besides photos and videos, documents get a thumbnail
 too: the top of a PDF's first page, a web page or Markdown file as a small
 page, the first lines of a text or code file, and for Office files the picture
 Office saved with them or a small page of their text. A file Archy cannot preview
-keeps a dimmed icon, so you see at a glance what opens in the preview. The sidebar filters the archive by type: images,
-videos, documents and other files.
+keeps a dimmed icon, so you see at a glance what opens in the preview. The
+sidebar filters the archive by type: images, videos, music, documents and other
+files.
 
 - **Search the whole archive** by name or path with **Ctrl+Shift+F**; the
-  results show where each file lives. Double-click one to go there.
+  results show where each file lives. Double-click one to go there, or
+  right-click it and choose *Show in folder* to see it among the files next to
+  it.
+- **Search this folder and its subfolders:** choose it in the menu of the
+  magnifier in the search field. It matches the path below the current folder.
 - **Filter the current folder** with **Ctrl+F**.
 - **Back and forward** through the folders you visited with the arrows at the
-  start of the path, the mouse's back and forward buttons, or **Alt+Left** /
-  **Alt+Right** (**Cmd+[** / **Cmd+]** on macOS).
+  left of the path, the mouse's back and forward buttons (anywhere in the
+  window), a swipe left or right (on macOS: three fingers on the trackpad, or a
+  mouse whose software sends a swipe), or **Alt+Left** / **Alt+Right**
+  (**Cmd+[** / **Cmd+]** on macOS).
 - **Find the selection again:** after scrolling away in a long folder, the
-  round button with the target, at the far left above the list, scrolls the
+  round button with the target, at the far left of the status bar, scrolls the
   selected file back into the middle of the view.
 - **Keeps your place:** going back up (with the path, Back or Up) selects the
   folder you came out of and scrolls to it, so a long folder does not start at
@@ -66,8 +88,11 @@ videos, documents and other files.
 - **Jump to a folder next to this one:** click a **/** in the path to see the
   folders at that level (20 at a time); type to narrow the list down, use the
   arrow keys and Enter, or click one.
+- **A long path** folds up when it does not fit: the folders between the
+  archive and the current one become **…**, which you can still click (point at
+  one to see its name).
 - **Sort** by name, type, size or date modified, ascending or descending, with
-  the sort button next to the views (in the list view also by clicking a
+  the sort button next to the views in the toolbar (in the list view also by clicking a
   column header). Folders always come first, in search results too. Archy
   remembers the sort for next time.
 - **Sort by a timestamp in the name:** for files whose name starts with a Unix
@@ -83,7 +108,7 @@ videos, documents and other files.
 (also .tar.gz) inside the archive to open it like a folder. It is read from
 memory and opens read-only; you can browse, preview, search and extract. The
 path shows the way back (and a *Test* label while this is being tested), and
-Backspace at its top goes back to where you were. Close closes all of them.
+Backspace at its top goes back to where you were. Closing the archive closes all of them.
 
 When you open a folder in a thumbnail view (or the first file in it), Archy
 reads the whole folder in one pass in the background and makes every
@@ -95,12 +120,22 @@ browses instantly.
 Select a file to preview it. Everything is read into memory and shown from
 there; nothing is unpacked to your disk.
 
-Under the file name you see what is useful to know about that file: for a
-photo its size in pixels, the camera, lens settings and when it was taken; for
-a video its length, resolution and frame rate; for a PDF the number of pages,
-title and author; for a text file the number of lines and the encoding. The
-type and size are at the bottom of the pane. The info button (ⓘ) lists all of
-it, including the lens.
+The preview is a column: the file itself, under it the name with what is
+useful to know about it (for a photo its size in pixels, the camera, lens
+settings and when it was taken; for a video its length, resolution and frame
+rate; for a PDF the number of pages, title and author; for a text file the
+number of lines and the encoding), then **All details** (click to unfold: the
+type, size, compression, date, path and everything above, including the lens;
+Archy remembers whether it is open) and the buttons *Extract...* and *Full
+screen*. With nothing selected it shows the folder you are in, with the number
+of items and their size.
+
+**Quick Look.** Press Space in the list (or click *Quick Look*) to see the
+selected file large over the window, with the same preview: zoom a photo, play
+a video, read a document, switch a page to its source. The arrow keys go to the
+previous and next file; Space, Esc or a click beside it closes it. For a video
+or music Space stays play and pause, so Quick Look opens with its button or
+from the menus; the video or song goes on where it was.
 
 **Photos and images.** JPEG, PNG, WebP, HEIC (iPhone photos), AVIF, TIFF, GIF,
 BMP, ICO and SVG. Photos are always shown upright, following the camera's
@@ -126,9 +161,18 @@ again. **Space** pauses and continues, the arrow keys go back and forward,
 
 **Video.** Play and pause with **Space**, jump 10 seconds back or forward, drag
 the seek bar or click on it, and step frame by frame with the scroll wheel
-while paused. In a 7z made with *Store* a video starts at once and is read
-while it plays, however large it is. Thumbnails of portrait phone videos stand
-upright.
+while paused. Like a photo, a video is fitted to the pane: click it (or the
+magnifier under it) to see it at 100%, drag it around with the hand, and click
+again to fit it back. The camera button grabs the frame on screen as a PNG at
+the video's full resolution, also while it plays or before you start it. It is
+added next to the video as `clip_framegrab_1.png`, then `_2` and so on, and
+kept when you save the archive; the video stays where it was. An archive that
+cannot be changed (RAR, a locked or nested archive) asks once for a folder,
+and the grabs of that session go there, never replacing a file.
+
+In a 7z made with *Store* a video starts at once and is read while it plays,
+however large it is, and the thumbnails of all videos in a folder are made
+without scrolling to them. Thumbnails of portrait phone videos stand upright.
 
 **Music.** MP3, FLAC, WAV, M4A/AAC, Ogg, Opus, WMA and AIFF play in the
 preview with the same controls as a video, showing the cover art, title and
@@ -157,6 +201,7 @@ older Windows code pages) and emoji show in colour. Some formats get more:
 | Format | What you see |
 | --- | --- |
 | JSON, YAML, TOML, XML | Syntax colours: keys, text, numbers, true/false/null and comments each in their own colour |
+| CSS, SCSS, Less | Syntax colours: selectors, properties, values, numbers and colours, at-rules and comments |
 | CSV, TSV | A table, with every column in its own colour; switch to **Source** for the text, where every column keeps its colour ("rainbow CSV"). The delimiter (comma, semicolon, tab or `\|`) is detected automatically |
 | HTML | The page the way a browser shows it; switch to **Source** for the HTML |
 | Markdown | The formatted text; switch to **Source** for the Markdown |
@@ -179,10 +224,19 @@ rendered pages and in CSV tables.
 
 ## Extracting
 
-Extract the selection with **Ctrl+E**, or everything with **Ctrl+Shift+E**, or
-drag files out of Archy to where you want them. A progress window shows the
-file being written, a progress bar, the speed and the time left; you can cancel
-or let it continue in the background. Every file is checked against its
+Extract with the *Extract* button in the toolbar (everything when nothing is
+selected, otherwise the selection), the selection with **Ctrl+E**, everything with **Ctrl+Shift+E**, or
+drag files out of Archy to where you want them. A sheet says what will be
+extracted and where to (the folder you used last time, or Downloads; *Choose...*
+picks another), with the folders inside the archive kept; a file with the same
+name in that folder is replaced. Tick *Show in Finder when done* (*Show in
+Explorer* on Windows) to see the files right away.
+
+The extraction then runs in the background while you go on browsing: a ring
+next to *Extract* fills up. Click it for the details (the file being written,
+how many, the speed, the time left, *Cancel*). When it is done the ring shows a
+check mark; a click shows the files. If something went wrong or you cancelled,
+the details window opens with what happened. Every file is checked against its
 checksum while it is written.
 
 ## Editing archives
@@ -218,8 +272,8 @@ be cancelled. A larger one stays locked, because a save would take hours.
 
 ## Privacy and temporary files
 
-Archy only writes to disk when you ask it to: when you extract, and when you
-save an edited archive. Everything else stays in memory.
+Archy only writes to disk when you ask it to: when you extract, when you
+save an edited archive, and when you grab a video frame into a folder. Everything else stays in memory.
 
 **Update check.** The one thing Archy asks the internet is whether there is a
 newer version, and only when you allow it: the first time it starts, Archy
@@ -258,10 +312,14 @@ can set the limit and every buffer (the open folder, the thumbnail cache, the
 read cache, video) to automatic or a fixed size, and choose how many threads
 make thumbnails.
 
-Open the settings with the gear in the top bar or **Ctrl+,**:
+Open the settings with **⋯ > Settings** in the toolbar, **Ctrl+,** or, on
+macOS, *Archy > Settings* and *File > Settings*:
 
-- **General:** language, start view, preview fit, compact rows, accent colours,
-  whether to remember the window size and position, and whether to check for
+- **General:** language, appearance (follow the system, light or dark), start
+  view, preview fit, compact rows, accent colours,
+  whether to remember the window size and position, whether to remember
+  recent archives (only their names and where they are; off forgets the
+  list), and whether to check for
   a new version when Archy starts (with a *Check now* button).
 - **Temporary files:** the work mode, the location and cleaning up.
 - **Advanced:** memory limits and threads.
@@ -290,7 +348,7 @@ On macOS, read Cmd for Ctrl.
 | Filter the current folder | Ctrl+F |
 | Find in the previewed text file (click in the preview first) | Ctrl+F |
 | Go up one folder | Backspace |
-| Back / forward | Alt+Left / Alt+Right (Cmd+[ / Cmd+] on macOS), mouse buttons |
+| Back / forward | Alt+Left / Alt+Right (Cmd+[ / Cmd+] on macOS), mouse buttons, swipe |
 | Extract selection / everything | Ctrl+E / Ctrl+Shift+E |
 | Add files / new folder | Ctrl+Shift+A / Ctrl+Shift+N |
 | Rename / delete | F2 / Delete |
@@ -298,9 +356,11 @@ On macOS, read Cmd for Ctrl.
 | Save changes | Ctrl+S |
 | Full screen preview | F11 |
 | Slideshow of the folder's photos (Space pauses) | F5 |
-| Play or pause a video | Space |
+| Play or pause a video or music | Space |
+| Quick Look (any other file); Space or Esc closes it, the arrows go to the previous / next file | Space |
 | Step one frame (paused video) | Scroll wheel |
 | Settings | Ctrl+, |
+| All keyboard shortcuts at a glance (also in ⋯ and the Help menu) | Ctrl+/ |
 
 ## Tips for large 7z backups
 
@@ -421,5 +481,5 @@ the video thumbnails, and for the Office previews
 [mammoth](https://github.com/mwilliamson/python-mammoth),
 [python-pptx](https://github.com/scanny/python-pptx) and
 [openpyxl](https://openpyxl.readthedocs.io).
-The interface uses the Inter, Sora and JetBrains Mono fonts (SIL Open Font
-License).
+The interface uses the system font of your computer; text and code previews use
+the JetBrains Mono font (SIL Open Font License).

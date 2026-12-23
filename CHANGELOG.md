@@ -10,6 +10,112 @@ next release.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
+### Added
+
+- **Videos at 100%.** Click a video (or the magnifier under it) to see it at
+  its full size, drag it around with the hand, and click again to fit it to
+  the pane, like a photo.
+- **Frame grabs from a video.** The camera button under a video saves the
+  frame on screen as a PNG at the video's full resolution, next to the video:
+  `clip.mp4` gives `clip_framegrab_1.png`, then `_2` and so on. The grab is an
+  unsaved change until you save the archive, and the video keeps playing
+  where it was. From an archive that cannot be changed (RAR, a locked or
+  nested archive) you pick a folder once and the grabs go there.
+- **Light and dark.** Archy follows your system's light or dark appearance, and
+  switches along when it changes. Choose one yourself under *Settings >
+  General > Appearance*.
+- **Quick Look.** Space shows the selected file large over the window, with
+  the same preview as the column; the arrow keys go to the next file, Space or
+  Esc closes it. For a video or music Space still plays and pauses, and the
+  video or song goes on where it was when Quick Look opens or closes.
+- **Recent archives** in the sidebar: click one to open it again. Archy keeps
+  only their names and where they are; turn it off under *Settings > General*,
+  which also forgets the list.
+- **Search this folder and its subfolders**, next to the whole archive and the
+  current folder, in the menu of the search field.
+- **Show in folder.** Right-click a search result to go to the folder it is
+  in, with the file selected.
+- **Music** in the sidebar's *Show* list, next to images, videos and documents.
+- **Keyboard shortcuts at a glance:** Ctrl+/ (Cmd+/ on macOS), or *⋯ >
+  Keyboard shortcuts* and *Help > Keyboard shortcuts*.
+- **Tidy the recent archives:** right-click one to remove it from the list, or
+  clear the whole list.
+- **Back and forward with a swipe:** a three-finger swipe on the trackpad, and
+  mice whose software sends a swipe for their side buttons (Logitech Options+
+  on macOS, for one).
+- **Colours for CSS.** Stylesheets (.css, .scss, .less) get syntax colours:
+  selectors, properties, values, numbers and colours, at-rules and comments.
+
+### Changed
+
+- A new look in the style of macOS and Windows: flat surfaces, the system font,
+  smaller controls, and thumbnails like in Finder or Explorer (the whole
+  picture, the name under it).
+- One toolbar, in the title bar as on macOS and Windows: the sidebar and the
+  preview on and off, back and forward, the path, the views, sorting, Save
+  (with unsaved changes, and then the main button), Extract (it says what it
+  will extract: all, the selection or "3 items"), search and a menu with the
+  rest. On macOS the
+  window keeps its own traffic lights, corners and shadow.
+- The sidebar shows the open archive (name, items and size, the lock, a dot
+  for unsaved changes and a button to close it), the kinds of files to show
+  and recent archives. The path says "Edited" while there are unsaved
+  changes.
+- Three views in the toolbar (list, compact, thumbnails). The size of the
+  thumbnails is a slider at the right of the status bar, from small to large
+  in steps, and Archy remembers it; "Large thumbnails" as a start view became
+  thumbnails at a large size. The button that finds the selection again moved
+  to the left of the status bar.
+- With no archive open, the window shows only a place to drop one, a button to
+  choose one and the recent archives.
+- In a narrow window the toolbar folds up: search becomes a button, Save and
+  Extract keep only their icon, the views become one menu, and the path keeps
+  at least the folder you are in. The window can be made much narrower.
+- Menus no longer show icons (only some entries had one).
+- Extracting starts with a sheet: what, where to (the last folder or
+  Downloads), and whether to show the files when done. It then runs in the
+  background with a ring in the toolbar; a click shows the details and Cancel,
+  and when done the files. The "In the background" button is gone.
+- The preview is one column: the file, its name with a line of details,
+  "All details" (what the info button showed, now unfolded in place and
+  remembered) and the buttons Extract and Full screen. The bars above and under
+  the preview are gone, and with nothing selected it shows the folder you are
+  in. The status bar under the list is lower.
+- The thumbnails of text and code files follow the light or dark appearance.
+- A long path folds up when it does not fit: the folders between the archive
+  and the current one become "…", still clickable, with the name when you
+  point at them.
+- In a large folder of a 7z made with Store, the thumbnails of all videos are
+  made in the background after the photos, instead of only when you scroll to
+  them or filter on videos.
+- The mouse's back and forward buttons work anywhere in the window (the
+  preview, the sidebar, the path), also when pressed twice quickly.
+- Windows: the window's rounded corners, border and shadow are drawn by Windows
+  itself, as for its own windows (rounded on Windows 11, square on Windows 10).
+- On macOS, *Settings* is in the File menu too (and still under *Archy*).
+
+### Fixed
+
+- Archy could freeze while browsing, now and then: when a photo was opened in
+  the preview at the same moment as a thumbnail was made. Fixed for images and
+  PDFs, and a video played from memory no longer has to wait for Archy's other
+  work (thumbnails, reading a folder) to get its next piece, so it stalls less.
+- Windows: after a video had played, the window buttons showed a second, ghost
+  set behind them.
+- The maximize button shows the right icon however the window was maximized
+  (double click, Win+Up, snapping), on Windows and Linux; on Linux a maximized
+  window has square corners.
+- Hover highlights no longer flash over the files while a list scrolls; the
+  file under the pointer lights up once the scrolling stops.
+- Going back to a folder whose thumbnails were already made could leave
+  "Loading thumbnails 0 / 1" in the status bar for good.
+- The number of items and the size of the archive now follow files you add,
+  delete or rename, and while searching the counts are those of the results.
+- Renaming a folder in a zip or 7z left the old folder in the archive (with
+  any empty folders in it) next to the renamed one; the whole folder moves now.
+
 ## [0.3.0] - 2026-10-12
 
 ### Added
@@ -330,7 +436,8 @@ The first public version: the state of Archy when the repository was created.
 - Opens archives from the command line, "Open with" (Windows, Linux) and the
   Dock (macOS).
 
-[Unreleased]: https://gitlab.com/bytefulminds/archy/-/compare/v0.3.0...main
+[Unreleased]: https://gitlab.com/bytefulminds/archy/-/compare/v0.4.0...main
+[0.4.0]: https://gitlab.com/bytefulminds/archy/-/compare/v0.3.0...v0.4.0
 [0.3.0]: https://gitlab.com/bytefulminds/archy/-/compare/v0.2.1...v0.3.0
 [0.2.1]: https://gitlab.com/bytefulminds/archy/-/compare/v0.2.0...v0.2.1
 [0.2.0]: https://gitlab.com/bytefulminds/archy/-/compare/v0.1.0...v0.2.0

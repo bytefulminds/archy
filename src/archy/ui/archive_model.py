@@ -74,22 +74,19 @@ CATEGORY_ICON = {
     "dir": "folder",
     "image": "image",
     "video": "video",
+    "audio": "music",
     "document": "doc",
     "other": "doc",
 }
 
 
 def icon_of(node: TreeNode) -> str:
-    """The icon for a node in the lists and tiles: by category, with a note
-    for music (which the sidebar counts under Other)."""
-    cat = category_of(node)
-    if cat == "other" and kind_for_name(node.name) is PreviewKind.AUDIO:
-        return "music"
-    return CATEGORY_ICON.get(cat, "doc")
+    """The icon for a node in the lists and tiles, by category."""
+    return CATEGORY_ICON.get(category_of(node), "doc")
 
 
 def category_of(node: TreeNode) -> str:
-    """Coarse category for the sidebar filter: dir/image/video/document/other."""
+    """Coarse category for the sidebar filter: dir/image/video/audio/document/other."""
     if node.is_dir:
         return "dir"
     kind = kind_for_name(node.name)
@@ -97,6 +94,8 @@ def category_of(node: TreeNode) -> str:
         return "image"
     if kind is PreviewKind.VIDEO:
         return "video"
+    if kind is PreviewKind.AUDIO:
+        return "audio"
     dot = node.name.rfind(".")
     ext = node.name[dot:].lower() if dot != -1 else ""
     if kind is PreviewKind.PDF or ext in _DOC_EXT:

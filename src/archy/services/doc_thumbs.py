@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, QSize, Qt
+from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import (
     QAbstractTextDocumentLayout,
     QColor,
     QFont,
-    QFontDatabase,
     QImage,
     QPainter,
     QPalette,
@@ -33,14 +32,65 @@ _RENDERED[".markdown"] = "markdown"
 
 _PAPER = QColor("#F6F7F9")
 _INK = QColor("#2B3138")
-_EDITOR = QColor("#1E1E1E")  # the code colours of the text preview (VS Code Dark+)
-_EDITOR_TEXT = QColor("#C8CDD2")
-_EDITOR_DIM = QColor("#6E7681")
+# The first lines of a text file are drawn like the text preview, on a dark
+# or a light editor (the app's appearance, see set_dark).
+_EDITORS = {
+    True: (QColor("#1E1E1E"), QColor("#C8CDD2"), QColor("#6E7681")),
+    False: (QColor("#F4F6F8"), QColor("#3A424A"), QColor("#8D969E")),
+}
+_editor = _EDITORS[True]
+
+
+# The fonts of the thumbnails. They are drawn on worker threads, so the fonts
+# are named families, made once on the main thread (prepare_fonts): never the
+# default QFont() or QFontDatabase.systemFont() there. On macOS those resolve
+# the system UI font through AppKit, which may only run on the main thread
+# (the app crashed with a "trace trap" making a document thumbnail).
+_PAGE_FAMILIES = ["Helvetica Neue", "Helvetica", "Segoe UI", "Arial", "Noto Sans", "DejaVu Sans"]
+_MONO_FAMILIES = ["JetBrains Mono", "Menlo", "Consolas", "DejaVu Sans Mono", "Courier New"]
+_fonts: dict[str, QFont] = {}
+
+
+def _named_font(families: list[str], pixel_size: int) -> QFont:
+    font = QFont(families[0])
+    font.setFamilies(families)
+    font.setPixelSize(pixel_size)
+    return font
+
+
+def prepare_fonts() -> None:
+    """Make the thumbnail fonts; call on the main thread before any
+    thumbnail is made (the thumbnail loader does)."""
+    if not _fonts:
+        _fonts["page"] = _named_font(_PAGE_FAMILIES, 13)
+        _fonts["mono"] = _named_font(_MONO_FAMILIES, 9)
+        _fonts["cell"] = _named_font(_PAGE_FAMILIES, 9)
+
+
+def _font(kind: str) -> QFont:
+    """A copy of a prepared font (made here from the named families if
+    prepare_fonts was not called, still without the system font)."""
+    font = _fonts.get(kind)
+    if font is None:
+        families = _MONO_FAMILIES if kind == "mono" else _PAGE_FAMILIES
+        return _named_font(families, 9 if kind != "page" else 13)
+    return QFont(font)
+
+
+def set_dark(dark: bool) -> None:
+    """Draw the text thumbnails made from now on for a dark (or light) app."""
+    global _editor
+    _editor = _EDITORS[bool(dark)]
 
 
 def _extension(name: str) -> str:
     dot = name.rfind(".")
     return name[dot:].lower() if dot != -1 else ""
+
+
+def is_rendered(name: str) -> bool:
+    """HTML or Markdown: shown as a rendered page, not as lines of text."""
+    return _extension(name) in _RENDERED
 
 
 def is_pdf(name: str) -> bool:
@@ -49,7 +99,7 @@ def is_pdf(name: str) -> bool:
 
 def text_thumbnail(data: bytes, name: str) -> QImage:
     """A rendered page for HTML/Markdown, else the first lines of the text on
-    a dark editor background. A null image for binary data."""
+    the editor background (dark or light). A null image for binary data."""
     head = data[:TEXT_BYTES]
     if not head or looks_binary(head):
         return QImage()
@@ -73,9 +123,7 @@ def _rendered_page(text: str, kind: str) -> QImage:
     image.fill(_PAPER)
     document = _OfflineDocument()
     document.setDocumentMargin(14)
-    font = QFont()
-    font.setPixelSize(13)
-    document.setDefaultFont(font)
+    document.setDefaultFont(_font("page"))
     document.setDefaultStyleSheet(f"body {{ color: {_INK.name()}; }}")
     if kind == "html":
         document.setHtml(text)
@@ -99,14 +147,12 @@ def _rendered_page(text: str, kind: str) -> QImage:
 
 
 def _text_lines(text: str) -> QImage:
+    background, ink, dim_ink = _editor
     image = QImage(WIDTH, HEIGHT, QImage.Format.Format_RGB32)
-    image.fill(_EDITOR)
+    image.fill(background)
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-    font.setFamily("JetBrains Mono")  # bundled; the fixed system font otherwise
-    font.setPixelSize(9)
-    painter.setFont(font)
+    painter.setFont(_font("mono"))  # JetBrains Mono is bundled
     line_height = 12
     top, left = 8, 10
     rows = (HEIGHT - top) // line_height
@@ -114,7 +160,7 @@ def _text_lines(text: str) -> QImage:
     for i, line in enumerate(lines):
         stripped = line.lstrip()
         dim = stripped.startswith(("#", "//", "--", ";", "<!--", "/*", "*"))
-        painter.setPen(_EDITOR_DIM if dim else _EDITOR_TEXT)
+        painter.setPen(dim_ink if dim else ink)
         painter.drawText(left, top + (i + 1) * line_height - 3, line[:60])
     painter.end()
     return image
@@ -165,8 +211,7 @@ def _sheet_grid(rows: list[list[str]]) -> QImage:
     image.fill(QColor("#FFFFFF"))
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-    font = QFont()
-    font.setPixelSize(9)
+    font = _font("cell")
     cell_w, cell_h = 52, 13
     painter.setPen(QColor("#D5D9DE"))
     for x in range(0, WIDTH, cell_w):
@@ -201,11 +246,11 @@ def pdf_thumbnail(data: bytes) -> QImage:
     (damaged, or locked with a password)."""
     from PySide6.QtPdf import QPdfDocument
 
-    buffer = QBuffer()
-    buffer.setData(QByteArray(data))
-    buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+    from archy.services.image_decode import MemoryDevice
+
+    memory = MemoryDevice(data)  # not a Python QBuffer: see MemoryDevice
     document = QPdfDocument()
-    document.load(buffer)
+    document.load(memory.device)
     try:
         if document.status() != QPdfDocument.Status.Ready or document.pageCount() < 1:
             return QImage()
@@ -216,7 +261,7 @@ def pdf_thumbnail(data: bytes) -> QImage:
         rendered = document.render(0, QSize(WIDTH, height))
     finally:
         document.close()
-        buffer.close()
+        memory.device.close()
     if rendered.isNull():
         return QImage()
     # PDF pages are usually transparent where nothing is drawn: put them on white.

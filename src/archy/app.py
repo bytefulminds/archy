@@ -173,7 +173,7 @@ def run() -> int:
     """
     import os
 
-    from PySide6.QtCore import QLoggingCategory
+    from PySide6.QtCore import QCoreApplication, QLoggingCategory, Qt
 
     from archy.ui import theme
     from archy.ui.settings import Settings
@@ -188,6 +188,14 @@ def run() -> int:
     from archy.services import web_view
 
     web_view.prepare()
+    if sys.platform == "win32":
+        # A video is drawn in a native child window. By default Qt then makes
+        # every sibling of it and of its parents native too, the toolbar
+        # among them: on Windows those then paint their own (dark) window
+        # background where they are see-through, and the window buttons showed
+        # a second, ghost set after the first video. Only the video's own
+        # parents need to be native.
+        QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_DontCreateNativeWidgetSiblings)
     app = _application_class()(sys.argv)
     app.setApplicationName("Archy")
     app.setOrganizationName("Archy")
@@ -206,6 +214,7 @@ def run() -> int:
     # Apply the user's chosen accent pair before building the theme/widgets.
     theme.set_accent(_startup.accent, _startup.accent2)
     theme.load_fonts()
+    theme.set_mode(theme.resolve_mode(_startup.appearance))  # the splash too
     # Something on screen right away: building the window (and, on a cold
     # start, loading its modules from disk) can take a few seconds.
     splash = None
@@ -213,7 +222,7 @@ def run() -> int:
         from archy.ui.splash import show_splash
 
         splash = show_splash(app)
-    theme.apply(app)
+    theme.apply(app, _startup.appearance)
 
     from archy.ui.main_window import MainWindow
 

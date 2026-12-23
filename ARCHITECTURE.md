@@ -16,11 +16,14 @@ translated (English and Dutch bundled, see "Translations" below).
 
 Browsing and previewing **never write to disk**. An entry's bytes are
 decompressed straight into memory and shown from there. Disk is written in only
-two places, both explicit and obvious:
+three places, all explicit and obvious:
 
 1. **Extraction** - the user asks to extract entries to a folder.
 2. **Saving an edited archive** - rewrites the archive file itself via a temp
    file plus an atomic replace.
+3. **A frame grab from a read-only archive** - a PNG in a folder the user
+   picked (from a writable archive the grab is staged in memory and saved with
+   the archive).
 
 If you are about to write a temporary file to preview or browse something, stop:
 that breaks the core promise. The one sanctioned exception is the optional
@@ -105,9 +108,19 @@ third-party components with their licenses, and the notices text built from
 - `providers.py` - builds the actual Qt preview widget from bytes
   (`build_preview_widget`) or from a temp-file path
   (`build_preview_widget_from_path`, used by the memory-pressure fallback). This
-  one file does import Qt - it is the bridge into the UI.
+  one file does import Qt - it is the bridge into the UI. A video sits in a
+  `_VideoStage` (a QScrollArea around the QVideoWidget): fitted, or at its
+  decoded size (QVideoSink.videoSize) with hand-drag panning; a click toggles,
+  the wheel goes to the container for frame steps. Its camera button emits
+  `_VideoContainer.grab_requested` with the player's position only; the
+  player's own frame is never read back (on macOS it is a GPU frame, and
+  `QVideoFrame.toImage()` on it crashed the app). `_zx_grab_source` opens a
+  second, seekable copy of the video for the grab (`_BytesReader` over the
+  in-memory bytes, or the file).
+- `frame_grab.py` - Qt-free naming of frame grabs (`clip_framegrab_<n>.png`,
+  the number after the highest already in the folder).
 - `text_decode.py` - decode bytes to text with charset fallback.
-- `text_view.py` - the text preview: syntax colours (JSON, YAML, TOML,
+- `text_view.py` - the text preview: syntax colours (JSON, YAML, TOML, CSS,
   HTML/XML, Markdown; VS Code's dark colours) and rainbow CSV through
   `QSyntaxHighlighter` (skipped above `HIGHLIGHT_LIMIT` characters), and for
   HTML/Markdown a rendered page (`OfflineBrowser`: loads stylesheets and
@@ -193,21 +206,29 @@ third-party components with their licenses, and the notices text built from
   - `constants.py` - tunables and fixed data (size limits, category list, labels).
   - `chrome.py` - small frameless-window helpers (`FullscreenWindow`, `DragBar`,
     `ResizeGrip`) that take callbacks and hold no window state.
-- `theme/` - the Soft Depth look, as a package:
-  - `palette.py` - colours (fixed tokens + the runtime accent) and `set_accent`.
-  - `icons.py` - the inline-SVG icon set and `symbol_icon`.
-  - `stylesheet.py` - the big QSS builder for all the chrome.
-  - `fonts.py` - loads the three bundled fonts.
+- `theme/` - the platform-style look, light and dark, as a package:
+  - `palette.py` - the tokens of both appearances, `set_mode`, `set_accent`,
+    contrast helpers.
+  - `icons.py` - the inline-SVG icon set and `symbol_icon` (icons re-tint
+    themselves, see Theme below).
+  - `stylesheet.py` - the QSS builder for all the chrome.
+  - `fonts.py` - the system font as the interface font, and the bundled mono
+    font.
   - Use it as `from archy.ui import theme` then `theme.ACCENT`,
     `theme.symbol_icon(...)`, `theme.stylesheet()`. Colour tokens are served live
     (see Theme, below).
 - `archive_model.py` - the Qt model/proxy that feed the table and grids from the
   `TreeNode` of the current folder.
-- `grid_delegate.py` - custom painting for the thumbnail tiles.
+- `grid_delegate.py` - custom painting for the thumbnail tiles (picture fitted in
+  a square box, name and size under it, selection per platform).
 - `image_view.py` - the zoom/pan image viewer.
 - `settings.py` (`Settings`, a typed `QSettings` wrapper) and
-  `settings_dialog.py` (the Soft Depth settings screen).
-- `widgets.py` - reusable custom controls (`SoftComboBox`, `SoftToggle`).
+  `settings_dialog.py` (the settings screen).
+- `busy_cursor.py` - the wait cursor for short synchronous work (none on macOS:
+  Qt's picture-based wait cursor crashed there, and Mac apps leave that to the
+  system).
+- `widgets.py` - reusable custom controls (`SoftComboBox`, `SoftToggle`, and
+  `IconLabel`, an icon label that re-tints with the appearance).
 - `soft_dialog.py` - the frameless themed dialog base + confirm/prompt/message
   helpers.
 - The background workers (see Threading): `preview_loader.py`,
@@ -238,6 +259,9 @@ All of this lives in `core/backend.py`:
   7z; None elsewhere). Videos and PDFs then play/open at once through a
   `ReaderDevice` (`services/encrypted_device.py`) instead of being loaded whole
   first, and video thumbnails read only the parts PyAV needs (one at a time).
+  The thumbnail loader makes those in the background once the folder pass is
+  done (`_background_enabled` / `_in_background`), one in flight, so all
+  videos of a folder get one without their tiles being painted.
 - **`mixed_storage()`** - (stored files, compressed files) when an archive
   mixes the two (a Store 7z with files later added compressed, typically by
   7-Zip's drag and drop); None otherwise. No I/O: the 7z backend counts it
@@ -316,6 +340,23 @@ ignored. The workers:
 If you add a slow operation, follow this pattern (worker + request id + queued
 signal) rather than doing it inline.
 
+Never hand Qt a `QBuffer` made in Python when Qt may read it on more than one
+thread (image readers, `QPdfDocument`, `QMediaPlayer`). PySide's subclass takes the GIL on every
+call Qt makes on it, and Qt asks the device questions while it holds a global
+lock (the image plugin loader, the PDF library); a thread that holds the GIL and
+waits for that lock then deadlocks with it. Use `image_decode.MemoryDevice`, a
+read-only buffer Qt made itself (`tests/test_image_decode_threads.py` guards it).
+Its device belongs to it, so hold it as long as its reader lives and never
+`deleteLater()` the device: `providers._keep_until_destroyed()` lets go of it
+when the player or PDF document is destroyed (a player can outlive its widget
+during the asynchronous teardown).
+
+A video is drawn in a native child window. On Windows, Qt would by default make
+every sibling of a native widget (and of its parents) native too, the toolbar
+among them, and native widgets paint their own background where they should be
+see-through (a ghost second set of window buttons). `app.py` sets
+`AA_DontCreateNativeWidgetSiblings` on Windows for that; keep it.
+
 ## Memory policy (`core/memory.py`)
 
 Every in-RAM budget (folder buffer, read cache, thumbnail cache, video preview,
@@ -346,7 +387,30 @@ a seekable QIODevice that decrypts on demand (video player, PDF viewer).
 and cleanup (on exit if enabled, "Nu opruimen", and leftovers of earlier
 sessions, which are unreadable anyway because their key is gone).
 
-## Theme and the runtime accent
+## Theme: light, dark and the runtime accent
+
+`palette.py` holds the tokens of two appearances. New code uses the semantic
+tokens of the platform-style design (`WIN`, `SIDEBAR`, `CONTENT`, `INSPECTOR`,
+`WELL`, `RAISED`, `HOVER`, `SEP`, `SEL_BOX`, `TEXT_*`, `ACCENT`, `ACCENT_ON`,
+`ACCENT_TEXT`); the older names (`BASE`, `SURFACE`, `ELEVATED`, `_GLASS`, ...)
+are aliases of them. `theme.apply(app, appearance)` and
+`theme.set_appearance(appearance)` take the setting (`system`, `light`,
+`dark`): `resolve_mode` asks `QStyleHints.colorScheme()` for "system", and
+`watch_system` follows the OS when it switches. In the light appearance the
+accent is darkened until white text on it reads (4.5:1); `ACCENT_TEXT` is the
+accent as text or icon on a surface. `tests/test_theme.py` checks the contrast
+of every text token on every surface, for any accent.
+
+Icons follow the appearance by themselves: `symbol_icon(name, size, color)`
+remembers which token the colour is (`TEXT_SECONDARY`, `ACCENT`, ...) and its
+`QIconEngine` (`_TintEngine`) draws it in that token's current value at paint
+time; a colour that is no token (the white of the always-dark video bar) stays
+fixed. Syntax colours (`services/text_view.py`) have a dark and a light set;
+the shared rule formats are re-tinted when a highlighter is attached after a
+switch, and the window rebuilds a shown text preview on a switch.
+
+The interface font is the system font (SF Pro, Segoe UI, the desktop's font),
+13 px; only JetBrains Mono is bundled, for code, text and a few numbers.
 
 The accent colours are user-configurable at runtime. `theme.set_accent(primary,
 secondary)` recomputes the accent tokens (hover/pressed/on-text/selection tint
@@ -481,11 +545,22 @@ methods live in topic **mixins**, one file per concern, that `MainWindow`
 inherits from. This keeps each area easy to find and read without a
 2000-line file:
 
-- `header.py` (`HeaderMixin`) - the custom title bar / header row.
-- `sidebar.py` (`SidebarMixin`) - the category sidebar and its summary.
+- `header.py` (`HeaderMixin`) - the one toolbar, which is also the title bar:
+  sidebar and preview toggles, back/forward, the path (`_breadcrumb`, filled
+  by `navigation.py`), the view switch, sorting, Save, Extract (its label
+  follows the selection), search with its scope menu, the ⋯ menu, and on
+  Windows and Linux the window buttons. On macOS the window is a real titled
+  window with `Qt.ExpandedClientAreaHint`, and `ui/mac_titlebar.py` gives it
+  an empty unified `NSToolbar` (ctypes, optional) so the traffic lights sit
+  centred in the 52 px toolbar; Windows and Linux stay frameless.
+- `sidebar.py` (`SidebarMixin`) - the sidebar: the open archive (name, items
+  and size, the lock, a dirty dot, close), the category filters, and recent
+  archives (paths only, `Settings.recent_archives`, off forgets them).
 - `file_panel.py` (`FilePanelMixin`) - the file list (table / compact / grid)
-  and the bottom status strip.
-- `preview.py` (`PreviewMixin`) - the preview pane: media chrome, loading
+  and the bottom status strip (locate button, counts, the thumbnail size
+  slider that picks between the two grid views).
+- `preview.py` (`PreviewMixin`) - the preview pane, one column (the preview, the name
+  with a details line, "All details" and the actions): media chrome, loading
   states, displaying each file kind, and the full-screen slideshow (a timer
   that steps to the next photo, wrapping; Space in `FullscreenWindow` toggles
   it). A small text file in a writable, unlocked archive opens in an editor
@@ -498,20 +573,44 @@ inherits from. This keeps each area easy to find and read without a
   `ui/busy_overlay.py` shows a spinner over the workspace.
 - `navigation.py` (`NavigationMixin`) - folder navigation and the breadcrumb:
   back/forward history (folder paths by name, so a reload keeps it; mouse
-  buttons through `MouseNavFilter` on the views' viewports), "/" separators
-  that drop down the sibling folders, and the crumbs of outer archives.
+  buttons through `MouseNavFilter` on the window's QWindow, which gets every
+  mouse event of the window before the widget under the pointer, installed in
+  `showEvent`), "/" separators that drop down the sibling folders, the crumbs
+  of outer archives, and `_fit_breadcrumb`: when the path does not fit, the
+  middle crumbs become "…" (clickable, name as tooltip), then the current
+  folder's name is elided, and only then Close loses its text.
 - `nested.py` (`NestedMixin`) - archives inside an archive: the outer
   archive's state is kept as a `_Level` while the inner one is shown; going
   back restores it and closes the inner backend.
 - `selection.py` (`SelectionMixin`) - selection state and double-click handling.
 - `search.py` (`SearchMixin`) - in-folder and whole-archive search.
 - `editing.py` (`EditingMixin`) - add / delete / rename and drag-drop.
+- `frame_grab.py` (`FrameGrabMixin`) - frame grabs from the video preview: on
+  a worker thread, PyAV decodes the frame at the player's position again from
+  a fresh source (the preview's `_zx_grab_source`, a second `open_stream` for
+  a streamed video, or a new reader over the temp blob), in software and
+  upright (`thumbnail_loader.decode_video_frame_at`), and encodes it to PNG in
+  memory. A writable archive gets the grab staged next to
+  the video (`write_bytes`); the list is then updated with `_preview_frozen`
+  set, so the preview is not rebuilt and no new folder context starts
+  (`begin_folder` would drop the buffer or temp blob the video plays from).
+  Otherwise the grab goes to a folder the user picks once per session,
+  opened with `"xb"` so it never replaces a file.
 - `locking.py` (`LockMixin`) - the edit lock (tooltip, unlock dialog) and saving
   (on `ui/save_worker.py` with progress and cancel when the backend has a
   `save_plan()`, as zip and 7z do).
 - `extract.py` (`ExtractMixin`) - extraction and prefetch progress.
 - `apply_settings.py` (`SettingsMixin`) - opening the settings screen and
   applying changes live.
+- `extract_sheet.py` - the extraction sheet (what, where to, show when done); `extract.py`
+  starts the worker from it, shows progress in the toolbar's `ProgressRing`
+  (`widgets.py`) and opens `extract_dialog.py` (the details) from the ring.
+- `quick_look.py` (`QuickLookMixin`) - Quick Look: a card over the window; the preview is
+  made again inside it (`_set_preview_widget` sends it there while it is open)
+  and again in the column when it closes: a video or web page does not survive
+  being moved to another parent on macOS. Space in the list opens it
+  (play/pause for video and music), an application key filter is installed only
+  while it is open.
 - `updates.py` (`UpdatesMixin`) - the new-version notice (see
   `services/updates.py`).
 - `window_frame.py` (`WindowFrameMixin`) - frameless-window chrome: resize grips,

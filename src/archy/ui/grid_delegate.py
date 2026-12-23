@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import sys
+
 from PySide6.QtCore import QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath
+from PySide6.QtGui import QColor, QPainter, QPainterPath
 from PySide6.QtWidgets import QListView, QStyle, QStyledItemDelegate
 
 from archy.i18n import tr
@@ -9,34 +11,42 @@ from archy.services.formatting import format_size
 from archy.services.preview import PreviewKind, kind_for_name
 from archy.ui import theme
 from archy.ui.archive_model import NODE_ROLE, category_of, icon_of
+from archy.ui.quiet_hover import scrolling
 
-# Soft Depth grid tile:
-#  - a floating rounded card (r-md) with a top-lit glass gradient body;
-#  - a full-bleed cover thumbnail (or a tinted category icon) filling the top;
-#  - name + mono size on a strip below;
-#  - selection = accent border + 2px ring + a soft teal glow (not a flat ring);
-#  - a 3D gradient check badge top-right, a rounded type badge top-left, and a
-#    play badge + duration for video.
+# The thumbnail tile, in the platform style (Finder, Photos, Explorer):
+#  - a square box with the picture fitted in it (whole, not cropped), a 4px
+#    corner and a faint shadow, or a large tinted icon for a folder or a file
+#    without a picture;
+#  - the name under it (centred, elided in the middle) and the size below that;
+#  - selection on macOS: a grey box behind the picture and the name in an accent
+#    pill; on Windows: a tinted tile with a thin accent border;
+#  - a small dark badge bottom-left on a video (play) and a type badge on a
+#    file whose kind is not obvious without a picture.
 
 # Tiles grow with the width of the view, up to this factor of their base size
-# (with one or two columns they would get very large, and blurry: thumbnails
-# are decoded at 240 px).
+# (with one or two columns they would get very large), and not past MAX_SIDE:
+# thumbnails are decoded at 240 px and would get blurry.
 MAX_GROW = 1.6
+MAX_SIDE = 272
 
-# Type badge accent colors (mockup: video=warning, doc/other=error/muted).
-_BADGE_COLOR = {
-    "video": theme.WARNING,
-    "document": theme.ERROR,
-    "other": theme.TEXT_SECONDARY,
-}
+# The size of the picture box, set with the slider in the status bar.
+MIN_TILE, DEFAULT_TILE, LARGE_TILE, MAX_TILE = 96, 136, 196, 256
+
+_WINDOWS = sys.platform == "win32"
+
+
+def _badge_color(cat: str) -> str:
+    return {"video": theme.WARNING, "document": theme.ERROR}.get(cat, theme.TEXT_SECONDARY)
+
+
+_BADGE_CATS = ("video", "audio", "document", "other")
 
 
 class GridDelegate(QStyledItemDelegate):
-    def __init__(self, loader, parent=None, *, large: bool = False) -> None:  # noqa: ANN001
+    def __init__(self, loader, parent=None, *, side: int = DEFAULT_TILE) -> None:  # noqa: ANN001
         super().__init__(parent)
         self._loader = loader
-        self._large = large
-        self._radius = 13
+        self._side = side
         # In archive-search results, the secondary line shows the parent path
         # instead of the size, so a deep hit stays identifiable.
         self._search_mode = False
@@ -45,10 +55,14 @@ class GridDelegate(QStyledItemDelegate):
         self._apply_metrics()
 
     def _apply_metrics(self) -> None:
-        base = (204, 190, 56, 46) if self._large else (156, 150, 44, 42)
+        # (tile width, tile height, icon size, label height): the picture is
+        # square, the label holds the name and the size.
+        label = 40
+        side = self._side
+        base = (side, side + label, round(side * 0.39), label)
         if self._compact:
             w, h, icon, label = base
-            self._base = (int(w * 0.82), int(h * 0.82), int(icon * 0.85), int(label * 0.9))
+            self._base = (int(w * 0.82), int(w * 0.82) + label, int(icon * 0.85), label)
         else:
             self._base = base
         self._width = getattr(self, "_width", 0)
@@ -73,7 +87,8 @@ class GridDelegate(QStyledItemDelegate):
         room = width - spacing - 2  # Qt wraps a tile that would end exactly at the edge
         columns = max(1, room // (base_w + spacing))
         cell_w = room // columns - spacing
-        return max(base_w, min(cell_w, int(base_w * MAX_GROW)))
+        grow = max(base_w, min(int(base_w * MAX_GROW), MAX_SIDE))
+        return max(base_w, min(cell_w, grow))
 
     def fit(self, width: int, spacing: int) -> bool:
         """Size the tiles for a view ``width`` px wide; True when they changed."""
@@ -84,6 +99,19 @@ class GridDelegate(QStyledItemDelegate):
 
     def set_search_mode(self, on: bool) -> None:
         self._search_mode = on
+
+    def set_side(self, side: int) -> bool:
+        """The picture box size (the slider); True when it changed."""
+        side = max(MIN_TILE, min(MAX_TILE, int(side)))
+        if side == self._side:
+            return False
+        self._side = side
+        self._apply_metrics()
+        return True
+
+    @property
+    def side(self) -> int:
+        return self._side
 
     def set_compact(self, on: bool) -> None:
         if on != self._compact:
@@ -100,178 +128,114 @@ class GridDelegate(QStyledItemDelegate):
             return
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        rect = option.rect
+        rect = QRectF(option.rect).adjusted(3, 3, -3, -3)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
-        r = self._radius
-
-        card = QRectF(rect).adjusted(6, 6, -6, -6)
-        image_rect = QRectF(card)
-        image_rect.setHeight(card.height() - self._label_h)
-
-        # Selection glow first (drawn behind the card): a soft teal halo.
-        if selected:
-            ar, ag, ab = theme.ACCENT_RGB
-            for grow, alpha in ((7, 26), (4, 40), (2, 60)):
-                glow = card.adjusted(-grow, -grow, grow, grow)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(ar, ag, ab, alpha))
-                painter.drawRoundedRect(glow, r + grow, r + grow)
-        else:
-            # Soft drop shadow (stacked translucent rounded rects, no blur).
-            for i, alpha in ((3, 24), (2, 30), (1, 36)):
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(0, 0, 0, alpha))
-                painter.drawRoundedRect(card.translated(0, i), r, r)
-
-        # Card body: top-lit glass gradient.
-        body = QLinearGradient(card.topLeft(), card.bottomLeft())
-        body.setColorAt(0.0, QColor(255, 255, 255, 20 if hovered else 13))
-        body.setColorAt(1.0, QColor(255, 255, 255, 6))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(body)
-        painter.drawRoundedRect(card, r, r)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver) and not scrolling(
+            self.parent()
+        )
+        box = QRectF(rect.left(), rect.top(), rect.width(), rect.height() - self._label_h)
+        if _WINDOWS and (selected or hovered):
+            # Explorer: the whole tile is tinted, with a thin accent border.
+            painter.setPen(
+                QColor(theme.ACCENT) if selected else Qt.PenStyle.NoPen  # type: ignore[arg-type]
+            )
+            painter.setBrush(_qcolor(theme.ACCENT_TINT if selected else theme.HOVER))
+            painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
+        elif selected or hovered:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(_qcolor(theme.SEL_BOX if selected else theme.HOVER))
+            painter.drawRoundedRect(box, 8, 8)
 
         cat = category_of(node)
         pixmap = self._loader.thumbnail(node.entry) if node.entry is not None else None
-        top_path = self._top_rounded_path(image_rect, r)
-        if pixmap is not None and not pixmap.isNull():
-            self._draw_cover(painter, pixmap, image_rect, top_path)
+        has_picture = pixmap is not None and not pixmap.isNull()
+        inner = box.adjusted(8, 8, -8, -8)
+        if has_picture:
+            picture = self._draw_picture(painter, pixmap, inner)
+            if cat == "video":
+                self._draw_badge(painter, picture, "play", "#FFFFFF")
         else:
-            painter.fillPath(top_path, QColor(255, 255, 255, 8))
             # Brighter for a file Archy can preview (music, a video without a
             # frame yet), dim for a type it cannot show.
-            previewable = kind_for_name(node.name) is not PreviewKind.UNSUPPORTED
-            self._draw_center_icon(painter, icon_of(node), image_rect, selected or previewable)
+            previewable = node.is_dir or kind_for_name(node.name) is not PreviewKind.UNSUPPORTED
+            color = (
+                theme.ACCENT_TEXT
+                if node.is_dir
+                else (theme.TEXT_SECONDARY if previewable else theme.TEXT_DISABLED)
+            )
+            size = round(self._icon * (1.5 if node.is_dir else 1.0))
+            icon = theme.symbol_icon(icon_of(node), size, color)
+            c = inner.center()
+            icon.paint(painter, QRect(int(c.x() - size / 2), int(c.y() - size / 2), size, size))
+            if cat in _BADGE_CATS and not node.is_dir:
+                self._draw_badge(painter, inner, icon_of(node), _badge_color(cat))
 
-        if cat == "video" and pixmap is not None and not pixmap.isNull():
-            self._draw_play(painter, image_rect)
-        has_picture = pixmap is not None and not pixmap.isNull()
-        # A document's or text file's thumbnail is its page: a badge would only
-        # cover it (a video keeps its badge, next to the play button).
-        if cat in _BADGE_COLOR and (cat == "video" or not has_picture):
-            self._draw_type_badge(painter, image_rect, cat, icon_of(node))
-
-        # Top highlight line just inside the card top edge.
-        painter.setPen(QColor(255, 255, 255, 16))
-        painter.drawLine(
-            int(card.left() + r), int(card.top() + 1), int(card.right() - r), int(card.top() + 1)
-        )
-
-        self._draw_label(painter, node, card, selected)
-
-        # Card outline / selection ring on top.
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        if selected:
-            ar, ag, ab = theme.ACCENT_RGB
-            pen = painter.pen()
-            pen.setColor(QColor(ar, ag, ab, 200))
-            pen.setWidth(2)
-            painter.setPen(pen)
-            painter.drawRoundedRect(card.adjusted(1, 1, -1, -1), r - 1, r - 1)
-            self._draw_check(painter, image_rect)
-        else:
-            painter.setPen(QColor(255, 255, 255, 20))
-            painter.drawRoundedRect(card, r, r)
+        self._draw_label(painter, node, rect, selected)
         painter.restore()
 
     # ---------------------------------------------------------------- helpers
-    def _top_rounded_path(self, rect: QRectF, r: int) -> QPainterPath:
-        path = QPainterPath()
-        path.moveTo(rect.left(), rect.bottom())
-        path.lineTo(rect.left(), rect.top() + r)
-        path.quadTo(rect.left(), rect.top(), rect.left() + r, rect.top())
-        path.lineTo(rect.right() - r, rect.top())
-        path.quadTo(rect.right(), rect.top(), rect.right(), rect.top() + r)
-        path.lineTo(rect.right(), rect.bottom())
-        path.closeSubpath()
-        return path
-
-    def _draw_cover(self, painter, pixmap, rect: QRectF, clip: QPainterPath) -> None:  # noqa: ANN001
-        target = rect.toRect()
-        scaled = pixmap.scaled(
-            target.size(),
-            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-            Qt.TransformationMode.SmoothTransformation,
-        )
-        sx = (scaled.width() - target.width()) // 2
-        sy = (scaled.height() - target.height()) // 2
+    def _draw_picture(self, painter, pixmap, rect: QRectF) -> QRectF:  # noqa: ANN001
+        """The whole picture, fitted and centred in ``rect``, with a soft
+        shadow; returns where it was drawn."""
+        size = pixmap.size()
+        ratio = pixmap.devicePixelRatio() or 1.0
+        w, h = size.width() / ratio, size.height() / ratio
+        if w <= 0 or h <= 0:
+            return rect
+        scale = min(rect.width() / w, rect.height() / h)
+        dw, dh = w * scale, h * scale
+        target = QRectF(rect.center().x() - dw / 2, rect.center().y() - dh / 2, dw, dh)
+        painter.setPen(Qt.PenStyle.NoPen)
+        for grow, alpha in ((1.5, 18), (0.5, 34)):
+            painter.setBrush(QColor(0, 0, 0, alpha))
+            painter.drawRoundedRect(target.adjusted(-grow, -grow + 1, grow, grow + 1), 5, 5)
+        clip = QPainterPath()
+        clip.addRoundedRect(target, 4, 4)
         painter.save()
         painter.setClipPath(clip)
-        painter.drawPixmap(target, scaled, QRect(sx, sy, target.width(), target.height()))
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        painter.drawPixmap(target, pixmap, QRectF(pixmap.rect()))
         painter.restore()
+        return target
 
-    def _draw_center_icon(self, painter, icon_name: str, rect: QRectF, bright: bool) -> None:  # noqa: ANN001, E501
-        color = theme.TEXT_SECONDARY if bright else theme.TEXT_DISABLED
-        icon = theme.symbol_icon(icon_name, self._icon, color)
-        cx = int(rect.center().x() - self._icon / 2)
-        cy = int(rect.center().y() - self._icon / 2)
-        icon.paint(painter, QRect(cx, cy, self._icon, self._icon))
-
-    def _draw_play(self, painter, rect: QRectF) -> None:  # noqa: ANN001
-        r = 17
-        c = rect.center()
-        painter.setPen(QColor(255, 255, 255, 72))
-        painter.setBrush(QColor(12, 17, 22, 140))
-        painter.drawEllipse(c, r, r)
-        glyph = 15
-        theme.symbol_icon("play", glyph, "#FFFFFF").paint(
-            painter, QRect(int(c.x() - glyph / 2 + 1), int(c.y() - glyph / 2), glyph, glyph)
-        )
-
-    def _draw_type_badge(self, painter, rect: QRectF, cat: str, icon_name: str) -> None:  # noqa: ANN001, E501
-        size = 20
-        x = int(rect.left()) + 7
-        y = int(rect.top()) + 7
-        painter.setPen(QColor(255, 255, 255, 26))
-        painter.setBrush(QColor(10, 14, 18, 140))
-        painter.drawRoundedRect(QRect(x, y, size, size), 7, 7)
-        theme.symbol_icon(icon_name, 12, _BADGE_COLOR[cat]).paint(
-            painter, QRect(x + 4, y + 4, 12, 12)
-        )
-
-    def _draw_check(self, painter, rect: QRectF) -> None:  # noqa: ANN001
+    def _draw_badge(self, painter, rect: QRectF, icon_name: str, color: str) -> None:  # noqa: ANN001
         size = 18
-        x = int(rect.right()) - size - 7
-        y = int(rect.top()) + 7
-        # 3D gradient badge: accent-hi -> accent, with a top highlight.
-        grad = QLinearGradient(x, y, x + size, y + size)
-        grad.setColorAt(0.0, QColor(theme.ACCENT_HOVER))
-        grad.setColorAt(1.0, QColor(theme.ACCENT))
+        x = int(rect.left()) + 5
+        y = int(rect.bottom()) - size - 5
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(0, 0, 0, 90))
-        painter.drawEllipse(QRect(x, y + 1, size, size))  # drop shadow
-        painter.setBrush(grad)
-        painter.drawEllipse(QRect(x, y, size, size))
-        painter.setPen(QColor(255, 255, 255, 90))  # inner top highlight
-        painter.drawArc(QRect(x + 1, y + 1, size - 2, size - 2), 30 * 16, 120 * 16)
-        theme.symbol_icon("check", 11, theme.ACCENT_ON).paint(painter, QRect(x + 3, y + 3, 12, 12))
+        painter.setBrush(QColor(0, 0, 0, 150))
+        painter.drawRoundedRect(QRect(x, y, size, size), 4, 4)
+        theme.symbol_icon(icon_name, 11, color).paint(painter, QRect(x + 4, y + 4, 10, 10))
 
-    def _draw_label(self, painter, node, card: QRectF, selected: bool) -> None:  # noqa: ANN001
-        left = int(card.left()) + 9
-        width = int(card.width()) - 18
-        name_y = int(card.bottom() - self._label_h + 7)
-        painter.setPen(QColor(theme.TEXT_PRIMARY))
-        name_font = painter.font()
-        name_font.setPointSizeF(9.0)
-        painter.setFont(name_font)
+    def _draw_label(self, painter, node, rect: QRectF, selected: bool) -> None:  # noqa: ANN001
+        width = int(rect.width()) - 8
+        top = int(rect.bottom() - self._label_h + 4)
+        font = painter.font()
+        font.setPixelSize(12)
+        painter.setFont(font)
         fm = painter.fontMetrics()
-        name = fm.elidedText(node.name, Qt.TextElideMode.ElideMiddle, width)
-        painter.drawText(QRect(left, name_y, width, 16), Qt.AlignmentFlag.AlignVCenter, name)
+        name = fm.elidedText(node.name, Qt.TextElideMode.ElideMiddle, width - 12)
+        text_w = fm.horizontalAdvance(name)
+        line = QRect(int(rect.center().x() - text_w / 2) - 6, top, text_w + 12, fm.height() + 2)
+        if selected and not _WINDOWS:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(theme.ACCENT))
+            painter.drawRoundedRect(QRectF(line), 4, 4)
+            painter.setPen(QColor(theme.ACCENT_ON))
+        else:
+            painter.setPen(QColor(theme.TEXT_PRIMARY))
+        painter.drawText(line, Qt.AlignmentFlag.AlignCenter, name)
         subtitle = self._subtitle(node)
         if subtitle is not None:
-            # On the teal selection the muted grey disappears; use the light
-            # text colour, a little softer than the name.
-            muted = QColor(theme.TEXT_PRIMARY if selected else theme.TEXT_DISABLED)
-            if selected:
-                muted.setAlpha(205)
-            painter.setPen(muted)
-            mono = QFont(theme.MONO_FAMILY)
-            mono.setPointSizeF(8.0)
-            painter.setFont(mono)
+            small = painter.font()
+            small.setPixelSize(11)
+            painter.setFont(small)
+            painter.setPen(QColor(theme.TEXT_SECONDARY))
             sub = painter.fontMetrics().elidedText(subtitle, Qt.TextElideMode.ElideLeft, width)
             painter.drawText(
-                QRect(left, name_y + 17, width, 14), Qt.AlignmentFlag.AlignVCenter, sub
+                QRect(int(rect.left()) + 4, line.bottom() + 1, width, 15),
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+                sub,
             )
 
     def _subtitle(self, node) -> str | None:  # noqa: ANN001
@@ -280,7 +244,16 @@ class GridDelegate(QStyledItemDelegate):
             return f"/{parent}" if parent else tr("grid.root")
         if not node.is_dir:
             return format_size(node.size)
-        return None
+        return tr("count.items", count=len(node.children))
+
+
+def _qcolor(token: str) -> QColor:
+    """A QColor from a hex or an ``rgba(r, g, b, a)`` token."""
+    if token.startswith("rgba"):
+        parts = [p.strip() for p in token[token.index("(") + 1 : token.rindex(")")].split(",")]
+        r, g, b = (int(float(v)) for v in parts[:3])
+        return QColor(r, g, b, round(float(parts[3]) * 255))
+    return QColor(token)
 
 
 class TileGridView(QListView):

@@ -4,10 +4,6 @@ from pathlib import Path
 
 from PySide6.QtCore import (
     QItemSelectionModel,
-    Qt,
-)
-from PySide6.QtGui import (
-    QGuiApplication,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -17,7 +13,8 @@ from PySide6.QtWidgets import (
 from archy.core import ArchiveError
 from archy.core.tree import build_tree
 from archy.i18n import tr
-from archy.ui import soft_dialog
+from archy.services.formatting import format_size
+from archy.ui import busy_cursor, soft_dialog
 
 
 class EditingMixin:
@@ -43,12 +40,19 @@ class EditingMixin:
     def _update_save_action(self) -> None:
         self._update_dirty_state()
 
-    def _update_dirty_state(self) -> None:
+    def _has_unsaved(self) -> bool:
         editor_dirty = self._editor is not None and self._editor.document().isModified()
         backend_dirty = self._backend is not None and self._backend.has_unsaved_changes
-        dirty = self._can_edit() and (editor_dirty or backend_dirty)
+        return editor_dirty or backend_dirty
+
+    def _update_dirty_state(self) -> None:
+        dirty = self._can_edit() and self._has_unsaved()
         self._save_action.setEnabled(dirty)
         self._save_button.setVisible(dirty)
+        self._set_primary_button(self._save_button if dirty else self._extract_button)
+        # "Edited" after the path and a dot by the archive's name.
+        self._dirty_dot.setVisible(dirty)
+        self._edited_label.setVisible(dirty and bool(self._nav) and not self._searching)
         self._update_title()
 
     def _update_title(self) -> None:
@@ -65,6 +69,7 @@ class EditingMixin:
         self._delete_action.setEnabled(can and bool(nodes))
         self._rename_action.setEnabled(can and len(nodes) == 1)
         self._copy_path_action.setEnabled(bool(nodes))
+        self._update_extract_button()
 
     def _stage_editor(self) -> None:
         """Stage the text editor's current content into pending (uncommitted), so
@@ -189,16 +194,16 @@ class EditingMixin:
             return
 
         added = 0
-        QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        busy_cursor.start()
         try:
             for source, arc in final:
                 self._backend.add(str(source), arc)
                 added += 1
         except (ArchiveError, OSError) as exc:
-            QGuiApplication.restoreOverrideCursor()
+            busy_cursor.stop()
             soft_dialog.message(self, tr("edit.add_failed"), str(exc))
             return
-        QGuiApplication.restoreOverrideCursor()
+        busy_cursor.stop()
         if added:
             self._reload_preserving_location(None)
             self._update_dirty_state()
@@ -248,10 +253,11 @@ class EditingMixin:
         new_path = f"{parent}/{new_name}" if parent else new_name
         try:
             if node.is_dir:
+                # Every entry under the folder moves, its own folder entries
+                # included ("map/", "map/empty/"): left behind, they kept the
+                # old folder in the archive next to the renamed one.
                 old_pre = stripped
                 for e in self._backend.list_effective_entries():
-                    if e.is_dir:
-                        continue
                     if e.path == old_pre or e.path.startswith(old_pre + "/"):
                         self._backend.rename(e.path, new_path + e.path[len(old_pre) :])
             else:
@@ -286,9 +292,15 @@ class EditingMixin:
         self._update_edit_actions()
         node = self._node_at(index) if index.isValid() else None
         menu = QMenu(self)
+        if node is not None and self._searching and len(self._selected_nodes()) == 1:
+            # A search result: go to the folder it is in, with it selected.
+            menu.addAction(tr("menu.show_in_folder"), lambda: self._reveal_node(node, enter=False))
+            menu.addSeparator()
         if node is not None:
             if node.is_dir:
                 menu.addAction(tr("menu.open_folder"), lambda: self._enter_folder(node))
+            else:
+                menu.addAction(tr("quicklook.menu"), self.open_quick_look)
             menu.addAction(self._extract_action)
             menu.addAction(self._copy_path_action)
         if self._can_edit():
@@ -333,8 +345,14 @@ class EditingMixin:
     def dragEnterEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
+            if self._backend is None:
+                self._show_drop_hint(True)
+
+    def dragLeaveEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        self._show_drop_hint(False)
 
     def dropEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        self._show_drop_hint(False)
         paths = [
             Path(u.toLocalFile())
             for u in event.mimeData().urls()
@@ -351,16 +369,9 @@ class EditingMixin:
             self._add_paths(paths)
             event.acceptProposedAction()
 
-    def _reload_preserving_location(self, select_path: str | None) -> None:
-        if self._backend is None:
-            return
-        try:
-            entries = self._backend.list_effective_entries()
-        except ArchiveError as exc:
-            soft_dialog.message(self, tr("edit.reload_failed"), str(exc))
-            return
-
-        self._thumbs.clear()
+    def _rebuild_nav(self, entries: list) -> None:
+        """A new tree from ``entries``, with the folder path shown kept as far
+        as its folders still exist."""
         root = build_tree(entries)
         names = [n.name for n in self._nav[1:]]
         self._nav = [root]
@@ -372,6 +383,24 @@ class EditingMixin:
                 current = child
             else:
                 break
+
+    def _reload_preserving_location(self, select_path: str | None) -> None:
+        if self._backend is None:
+            return
+        try:
+            entries = self._backend.list_effective_entries()
+        except ArchiveError as exc:
+            soft_dialog.message(self, tr("edit.reload_failed"), str(exc))
+            return
+
+        self._thumbs.clear()
+        self._rebuild_nav(entries)
+        # The sidebar's items and size follow added, deleted and renamed files.
+        files = [e for e in entries if not e.is_dir]
+        self._archive_items = len(files)
+        self._archive_bytes = sum(e.size for e in files)
+        self._summary_items.setText(tr("count.items", count=self._archive_items))
+        self._summary_size.setText(format_size(self._archive_bytes))
         self._refresh_folder()
         self._update_archive_notice()  # a save can change how the archive is stored
         if select_path is not None:

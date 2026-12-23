@@ -2,19 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import (
-    Qt,
-)
-from PySide6.QtGui import (
-    QGuiApplication,
-)
-
 from archy.core import ArchiveError, EncryptedArchiveError, backend_for
 from archy.core.backend import ArchiveBackend
 from archy.core.tree import TreeNode, build_tree
 from archy.i18n import tr
 from archy.services.formatting import format_size
-from archy.ui import soft_dialog
+from archy.ui import busy_cursor, soft_dialog
 from archy.ui.main_window.constants import (
     open_filter,
 )
@@ -122,20 +115,21 @@ class OpeningMixin:
         self._search_timer.stop()
         self._searching = False
         self._search_scope = "archive"
-        for view in (self._grid, self._large):
+        self._scope_actions["archive"].setChecked(True)
+        for view in (self._grid,):
             view.itemDelegate().set_search_mode(False)
         self._search.setPlaceholderText(tr("header.search"))
         if self._search.text():
             self._search.clear()
-        start = self._settings.start_view
-        self._view_group.button(start).setChecked(True)
-        self._views.setCurrentIndex(start)
+        self._switch_view(self._settings.start_view)
         self._refresh_folder()
         self._status_selection.setText(tr("status.no_selection"))
 
         self.setWindowTitle(tr("open.window_title", name=path.name))
         self._archive_name_label.setText(path.name)
         self._archive_chip.show()
+        self._archive_path = path
+        self._remember_recent(path)
         self._summary_items.setText(tr("count.items", count=self._archive_items))
         self._summary_size.setText(format_size(self._archive_bytes))
         self._set_status(tr("status.archive_files", name=path.name, count=self._archive_items))
@@ -160,13 +154,13 @@ class OpeningMixin:
         """
         assert self._backend is not None and node.entry is not None
         while True:
-            QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            busy_cursor.start()
             try:
                 data = self._backend.read_bytes(node.entry, max_bytes=max_bytes)
-                QGuiApplication.restoreOverrideCursor()
+                busy_cursor.stop()
                 return data
             except EncryptedArchiveError:
-                QGuiApplication.restoreOverrideCursor()
+                busy_cursor.stop()
                 pw = self._prompt_password(tr("password.prompt", name=node.name))
                 if pw is None:
                     self._show_placeholder(tr("preview.encrypted_no_password", name=node.name))
@@ -175,13 +169,14 @@ class OpeningMixin:
                 self._archive_encrypted = True
                 self._update_lock()
             except ArchiveError as exc:
-                QGuiApplication.restoreOverrideCursor()
+                busy_cursor.stop()
                 self._show_placeholder(tr("preview.read_failed", name=node.name, error=exc))
                 return None
 
     def close_archive(self) -> None:
         if self._refuse_while_saving() or not self._confirm_discard_if_dirty():
             return
+        self.close_quick_look(restore=False)
         # Make any preview still loading for this archive stale (it stops), and
         # stop its folder pass (close() does that), so the next archive opens
         # without waiting for them.
@@ -197,7 +192,8 @@ class OpeningMixin:
         self._search_timer.stop()
         self._searching = False
         self._search_scope = "archive"
-        for view in (self._grid, self._large):
+        self._scope_actions["archive"].setChecked(True)
+        for view in (self._grid,):
             view.itemDelegate().set_search_mode(False)
         self._search.setPlaceholderText(tr("header.search"))
         self._archive_encrypted = False
@@ -210,6 +206,8 @@ class OpeningMixin:
         self._rebuild_breadcrumb()
         self.setWindowTitle("Archy")
         self._archive_chip.hide()
+        self._archive_path = None
+        self._rebuild_recent()
         self._summary_items.setText(tr("count.items", count=0))
         self._summary_size.setText("0 B")
         if self._search.text():
@@ -241,5 +239,21 @@ class OpeningMixin:
 
     def _update_open_state(self) -> None:
         has_archive = self._backend is not None
-        self._refresh_button.setEnabled(has_archive)
+        self._refresh_action.setEnabled(has_archive)
+        self._panel_pages.setCurrentIndex(1 if has_archive else 0)
+        # The start page has only what can be used without an archive: the
+        # sidebar toggle, the menu, Open and the recent archives.
+        for widget in (
+            self._back_button,
+            self._forward_button,
+            self._sort_button,
+            self._extract_button,
+            self._preview_toggle,
+            self._show_section,
+            self._status_strip,
+        ):
+            widget.setVisible(has_archive)
+        self._apply_responsive()
+        self._close_action.setEnabled(has_archive)
+        self._update_extract_button()
         self._extract_menu_button.setEnabled(has_archive)

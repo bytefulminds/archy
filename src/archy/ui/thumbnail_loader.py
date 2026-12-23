@@ -103,6 +103,13 @@ def _decode_image_thumb(data: bytes, name: str = "") -> QImage:
 _FROM_BYTES = (PreviewKind.IMAGE, PreviewKind.TEXT, PreviewKind.PDF, PreviewKind.OFFICE)
 
 
+def _is_plain_text(path: str) -> bool:
+    """A text file whose thumbnail shows its first lines (not a rendered
+    HTML or Markdown page, which is paper in either appearance)."""
+    name = path.rsplit("/", 1)[-1]
+    return kind_for_name(name) is PreviewKind.TEXT and not doc_thumbs.is_rendered(name)
+
+
 def _thumb_from_bytes(data: bytes, name: str, kind: PreviewKind) -> QImage:
     """An image, the first lines of a text file or the first page of a PDF
     (services/doc_thumbs.py)."""
@@ -136,15 +143,56 @@ def _decode_video_frame(data: object) -> QImage | None:
                     break
             if last is None:
                 return None
-            rgb = last.to_rgb()
-            plane = rgb.planes[0]
-            # line_size is the (possibly padded) row stride; QImage honours it.
-            image = QImage(
-                bytes(plane), rgb.width, rgb.height, plane.line_size, QImage.Format.Format_RGB888
-            ).copy()
-            return _upright(image, _video_rotation(last, stream))
+            return _frame_image(last, stream)
     except Exception:  # noqa: BLE001 - undecodable prefix just gets no thumbnail
         return None
+
+
+def decode_video_frame_at(source: object, position_ms: int) -> QImage | None:
+    """The frame a player shows at ``position_ms``: the last one that starts at
+    or before it, at the video's own resolution and upright. ``source`` is a
+    seekable file-like object. Decoded in software by PyAV, off the player:
+    the player's own frames may live on the GPU (VideoToolbox on macOS), and
+    copying those back crashed. None if PyAV is missing or nothing decodes."""
+    try:
+        import av
+    except Exception:  # noqa: BLE001 - optional dependency
+        return None
+    try:
+        with av.open(source) as container:
+            stream = container.streams.video[0]
+            stream.thread_type = "AUTO"
+            base = stream.time_base
+            start = float(stream.start_time * base) if stream.start_time and base else 0.0
+            target = start + max(0, position_ms) / 1000.0
+            if position_ms > 0 and base:
+                # The keyframe at or before the target; decode on from there.
+                container.seek(int(target / base), stream=stream, backward=True)
+            chosen = None
+            for frame in container.decode(stream):
+                at = frame.time
+                if at is None or at <= target + 0.0005:
+                    chosen = frame
+                    continue
+                if chosen is None:
+                    chosen = frame  # the seek landed past the target
+                break
+            if chosen is None:
+                return None
+            return _frame_image(chosen, stream)
+    except Exception:  # noqa: BLE001 - an undecodable video gives no frame
+        return None
+
+
+def _frame_image(frame: object, stream: object) -> QImage:
+    """A decoded PyAV frame as an upright RGB QImage (its own copy)."""
+    rgb = frame.to_rgb()  # type: ignore[attr-defined]
+    plane = rgb.planes[0]
+    # line_size is the (possibly padded) row stride; QImage honours it.
+    image = QImage(
+        bytes(plane), rgb.width, rgb.height, plane.line_size, QImage.Format.Format_RGB888
+    ).copy()
+    return _upright(image, _video_rotation(frame, stream))
 
 
 def _video_rotation(frame: object, stream: object) -> int:
@@ -188,6 +236,9 @@ class ThumbnailLoader(QObject):
 
     def __init__(self) -> None:
         super().__init__()
+        # Fonts for document thumbnails, made here on the main thread: the
+        # workers must not resolve the system font (see doc_thumbs).
+        doc_thumbs.prepare_fonts()
         self._done.connect(self._on_done)
         # Tiles and zip background loading read from the archive; the folder
         # pass hands over bytes it already decoded. Separate pools, so pass work
@@ -259,6 +310,12 @@ class ThumbnailLoader(QObject):
             self._cache_bytes = 0
         self._backend = backend
         self.clear()
+
+    def forget_text_thumbnails(self) -> None:
+        """Drop the thumbnails of plain text files (made for the other
+        appearance); they are made again when their tiles paint."""
+        for path in [p for p in self._cache if _is_plain_text(p)]:
+            self._cache_bytes -= _pixmap_bytes(self._cache.pop(path))
 
     def clear(self) -> None:
         # New folder/archive: drop pending work (bump generation) but keep the
@@ -360,7 +417,31 @@ class ThumbnailLoader(QObject):
         self._pool.start(task, _PRIO_PRELOAD if preload else _PRIO_VISIBLE)
 
     def _background_enabled(self) -> bool:
-        return self._active and self._backend is not None and self._backend.fast_seek
+        """Thumbnails are made ahead of the visible tiles: for everything on a
+        seek-friendly backend (zip); on a solid archive (7z) the folder pass
+        makes the photos and documents, and once it is done, the videos that
+        can be reached cheaply follow here (streamed from a Store 7z, or
+        already in the folder buffer). Before, those waited until their tile
+        scrolled into view."""
+        if not self._active or self._backend is None:
+            return False
+        return self._backend.fast_seek or not self._pass_active
+
+    def _in_background(self, entry: ArchiveEntry) -> bool:
+        backend = self._backend
+        if backend is None:
+            return False
+        if backend.fast_seek:
+            return True
+        return kind_for_name(entry.name) is PreviewKind.VIDEO and (
+            backend.can_stream(entry) or backend.has_buffered(entry.path)
+        )
+
+    def _background_slots(self) -> int:
+        # Videos on a solid archive are made one at a time (_solid_video_gate):
+        # more in flight would only park pool threads that visible tiles need.
+        backend = self._backend
+        return self._threads * 2 if backend is not None and backend.fast_seek else 1
 
     def _rescan(self) -> None:
         """(Re)build the background set for a seek-friendly backend and top it
@@ -369,7 +450,13 @@ class ThumbnailLoader(QObject):
         self._pump_from = 0
         if self._background_enabled():
             limit = max(1, self._cache_budget // _THUMB_BYTES_ESTIMATE)
-            self._goal |= {e.path for e in self._folder[:limit]}
+            # Already in the cache (a folder seen before) is not work: counted,
+            # it would keep "Loading thumbnails 0 / 1" up for good.
+            self._goal |= {
+                e.path
+                for e in self._folder[:limit]
+                if self._in_background(e) and e.path not in self._cache
+            }
         self._pump()
         self._emit_progress()
 
@@ -379,12 +466,14 @@ class ThumbnailLoader(QObject):
         # Walk forward from where the last pump stopped: entries before the
         # cursor are started or done, so each call is O(new work), not O(folder).
         limit = min(len(self._folder), max(1, self._cache_budget // _THUMB_BYTES_ESTIMATE))
-        while self._pump_from < limit and self._preload_inflight < self._threads * 2:
+        slots = self._background_slots()
+        while self._pump_from < limit and self._preload_inflight < slots:
             entry = self._folder[self._pump_from]
             self._pump_from += 1
             path = entry.path
             if (
-                path in self._cache
+                not self._in_background(entry)
+                or path in self._cache
                 or path in self._pending
                 or path in self._failed
                 or path in self._finished

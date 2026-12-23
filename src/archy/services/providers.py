@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import contextlib
+import io
 from pathlib import Path
 
-from PySide6.QtCore import QIODevice, QObject, Qt, Signal
+from PySide6.QtCore import QEvent, QIODevice, QObject, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QFontDatabase, QPixmap
 from PySide6.QtWidgets import (
+    QFrame,
     QLabel,
     QPlainTextEdit,
+    QScrollArea,
     QSlider,
     QVBoxLayout,
     QWidget,
@@ -15,11 +18,45 @@ from PySide6.QtWidgets import (
 
 from archy.i18n import tr
 from archy.services import file_details
-from archy.services.image_decode import decode_image
+from archy.services.image_decode import MemoryDevice, decode_image
 from archy.services.preview import PreviewKind, kind_for_name
 from archy.services.text_decode import decode_text, looks_binary
 from archy.ui import theme
 from archy.ui.image_view import ImageView
+
+
+class _BytesReader(io.RawIOBase):
+    """A seekable, read-only file over a memoryview: the video bytes the
+    player plays from, read a second time without copying them."""
+
+    def __init__(self, view: memoryview) -> None:
+        super().__init__()
+        self._view = view
+        self._pos = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:  # noqa: ANN001 - a writable buffer
+        chunk = self._view[self._pos : self._pos + len(buffer)]
+        size = len(chunk)
+        buffer[:size] = chunk
+        self._pos += size
+        return size
+
+    def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
+        if whence == io.SEEK_CUR:
+            offset += self._pos
+        elif whence == io.SEEK_END:
+            offset += len(self._view)
+        self._pos = max(0, offset)
+        return self._pos
+
+    def tell(self) -> int:
+        return self._pos
 
 
 class _VideoContainer(QWidget):
@@ -27,7 +64,13 @@ class _VideoContainer(QWidget):
     it: Space toggles play/pause, and while paused the mouse wheel steps
     frame-by-frame (up = forward, down = back). The builder wires the two
     callbacks below; the mouse wheel works whenever the pointer is over the
-    video, focus or not."""
+    video, focus or not.
+
+    ``grab_requested`` carries the player's position (ms) when the user grabs
+    the frame; ``_zx_grab_source`` (when set) opens a fresh, seekable copy of
+    the video to decode that frame from. The window decodes and stores it."""
+
+    grab_requested = Signal(int)
 
     def __init__(self) -> None:
         super().__init__()
@@ -48,6 +91,150 @@ class _VideoContainer(QWidget):
             event.accept()
             return
         super().wheelEvent(event)
+
+
+_CLICK_SLOP = 4  # px of movement below which a press+release is a click, not a drag
+
+
+class _VideoStage(QScrollArea):
+    """The picture of a video, like a photo: fitted to the pane, or at 100%
+    (one video pixel per screen point) with the hand to drag it around. A
+    click toggles the two (zooming in on the clicked point), and so does the
+    100% button under the video. The wheel is left to the container, which
+    steps frames while paused."""
+
+    mode_changed = Signal(bool)  # True at 100%
+
+    def __init__(self, video: QWidget, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("videoStage")
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.viewport().setAutoFillBackground(False)
+        self._video = video
+        self._native = QSize()
+        self._actual = False
+        self._press: QPoint | None = None  # where the button went down, in the video
+        self._press_global = QPoint()  # the same point on screen
+        self._scroll_at_press = QPoint()
+        self.setWidget(video)
+        self.setWidgetResizable(True)
+        video.installEventFilter(self)
+
+    # ------------------------------------------------------------- state
+    @property
+    def actual(self) -> bool:
+        return self._actual
+
+    def set_native_size(self, size: QSize) -> None:
+        if size.isValid() and size != self._native:
+            self._native = QSize(size)
+            if self._actual:
+                self._video.resize(self._native)
+                self._update_cursor()
+
+    def _larger_than_view(self) -> bool:
+        view = self.viewport().size()
+        return self._native.width() > view.width() or self._native.height() > view.height()
+
+    def toggle(self, at: QPoint | None = None) -> None:
+        """Fit <-> 100%; ``at`` (in video coordinates) stays under the pointer."""
+        if self._actual:
+            self.fit()
+        else:
+            self.to_actual(at)
+
+    def fit(self) -> None:
+        self._actual = False
+        self.setWidgetResizable(True)
+        self._update_cursor()
+        self.mode_changed.emit(False)
+
+    def to_actual(self, at: QPoint | None = None) -> None:
+        if not self._native.isValid():
+            return  # the size is not known yet (nothing decoded)
+        shown = self._video.size()
+        if at is not None and shown.width() > 0 and shown.height() > 0:
+            fx, fy = at.x() / shown.width(), at.y() / shown.height()
+            in_view = self._video.mapTo(self.viewport(), at)
+        else:
+            fx = fy = 0.5
+            in_view = self.viewport().rect().center()
+        self._actual = True
+        self.setWidgetResizable(False)
+        self._video.resize(self._native)
+        self.horizontalScrollBar().setValue(round(fx * self._native.width() - in_view.x()))
+        self.verticalScrollBar().setValue(round(fy * self._native.height() - in_view.y()))
+        self._update_cursor()
+        self.mode_changed.emit(True)
+
+    def _update_cursor(self) -> None:
+        if self._actual and self._larger_than_view():
+            self._video.setCursor(Qt.CursorShape.OpenHandCursor)
+        else:
+            self._video.setCursor(Qt.CursorShape.ArrowCursor)
+
+    def _scroll_to(self, target: QPoint) -> None:
+        """Both scroll bars at once: the video moves in one step, not first
+        sideways and then up or down (two moves and two repaints per mouse
+        move)."""
+        horizontal, vertical = self.horizontalScrollBar(), self.verticalScrollBar()
+        x = max(horizontal.minimum(), min(target.x(), horizontal.maximum()))
+        y = max(vertical.minimum(), min(target.y(), vertical.maximum()))
+        if x == horizontal.value() and y == vertical.value():
+            return
+        self.setUpdatesEnabled(False)
+        try:
+            horizontal.setValue(x)
+            vertical.setValue(y)
+        finally:
+            self.setUpdatesEnabled(True)
+
+    # ------------------------------------------------------------- events
+    def resizeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        super().resizeEvent(event)
+        self._update_cursor()
+
+    def wheelEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        event.ignore()  # to the container: frame steps while paused
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: ANN001, N802 - Qt override
+        if obj is not self._video:
+            return super().eventFilter(obj, event)
+        kind = event.type()
+        if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            self._press = event.position().toPoint()
+            self._press_global = event.globalPosition().toPoint()
+            self._scroll_at_press = QPoint(
+                self.horizontalScrollBar().value(), self.verticalScrollBar().value()
+            )
+            if self._actual and self._larger_than_view():
+                self._video.setCursor(Qt.CursorShape.ClosedHandCursor)
+            return True
+        if kind == QEvent.Type.MouseMove and self._press is not None:
+            if self._actual:
+                # Measured on screen: the video moves under the pointer while it
+                # is dragged, so a position in the video (or one mapped through
+                # where the video is now) shifts with every step and the picture
+                # jitters back and forth.
+                delta = event.globalPosition().toPoint() - self._press_global
+                self._scroll_to(self._scroll_at_press - delta)
+            return True
+        if kind == QEvent.Type.MouseButtonRelease and self._press is not None:
+            press, self._press = self._press, None
+            scrolled = QPoint(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
+            dragged = (scrolled - self._scroll_at_press).manhattanLength()
+            moved = (event.globalPosition().toPoint() - self._press_global).manhattanLength()
+            if dragged <= _CLICK_SLOP and moved <= _CLICK_SLOP:
+                self.toggle(press)
+            else:
+                self._update_cursor()
+            return True
+        # QScrollArea follows its widget's size (its scroll ranges) here too.
+        return super().eventFilter(obj, event)
 
 
 class DetailsSource(QObject):
@@ -243,7 +430,6 @@ def _build_image(name: str, data: bytes) -> QWidget:
 
 def _build_pdf(name: str, source: bytes | Path | QIODevice) -> QWidget:
     try:
-        from PySide6.QtCore import QBuffer, QByteArray
         from PySide6.QtPdf import QPdfDocument
         from PySide6.QtPdfWidgets import QPdfView
     except Exception:  # noqa: BLE001 - QtPdf may be absent on some builds
@@ -262,16 +448,14 @@ def _build_pdf(name: str, source: bytes | Path | QIODevice) -> QWidget:
         document.load(source)
         container._pdf_device = source  # type: ignore[attr-defined]
     elif isinstance(source, (bytes, bytearray)):
-        # Feed the bytes to QPdfDocument through an in-memory QBuffer - no temp
-        # file. The document reads on demand, so the buffer (and its backing
-        # bytes) must stay alive as long as the view: keep them on the container.
-        byte_array = QByteArray(bytes(source))
-        buffer = QBuffer(container)
-        buffer.setData(byte_array)
-        buffer.open(QBuffer.OpenModeFlag.ReadOnly)
-        document.load(buffer)
-        container._pdf_bytes = byte_array  # type: ignore[attr-defined]
-        container._pdf_buffer = buffer  # type: ignore[attr-defined]
+        # Feed the bytes to QPdfDocument through an in-memory buffer, no temp
+        # file. The document reads on demand, so the buffer must stay alive as
+        # long as the document. A buffer Qt made, not a Python QBuffer (see
+        # MemoryDevice): the PDF library holds a global lock while it reads,
+        # and a Python device would then wait for the GIL.
+        memory = MemoryDevice(bytes(source))
+        document.load(memory.device)
+        _keep_until_destroyed(document, memory)
     else:
         document.load(str(source))
 
@@ -372,6 +556,20 @@ def _dispose_player_async(player: object, audio: object, buffer: object) -> None
             obj.deleteLater()  # type: ignore[attr-defined] - only posts an event
 
 
+# What a player or a PDF document reads from (a MemoryDevice), held until that
+# reader itself is destroyed, not its widget: a player may outlive the widget
+# during the teardown below, and a buffer must never go before its reader.
+_HELD_FOR_PLAYERS: dict[int, object] = {}
+
+
+def _keep_until_destroyed(player: object, held: object) -> None:
+    key = id(player)
+    _HELD_FOR_PLAYERS[key] = held
+    player.destroyed.connect(  # type: ignore[attr-defined]
+        lambda *_args, k=key: _HELD_FOR_PLAYERS.pop(k, None)
+    )
+
+
 class _AudioStage(QWidget):
     """What a music file shows instead of a picture: its cover art, or a large
     note, with the title and the artist under it."""
@@ -385,7 +583,7 @@ class _AudioStage(QWidget):
         self._cover = QLabel()
         self._cover.setObjectName("audioCover")
         self._cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._cover.setPixmap(theme.symbol_icon("music", 96, theme.TEXT_SECONDARY).pixmap(96, 96))
+        self._cover.setPixmap(theme.symbol_pixmap("music", 96, theme.TEXT_SECONDARY))
         self._title = QLabel()
         self._title.setObjectName("audioTitle")
         self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -460,7 +658,7 @@ def _build_video(
     name: str, source: bytes | Path | QIODevice, *, audio_only: bool = False
 ) -> QWidget:
     try:
-        from PySide6.QtCore import QBuffer, QByteArray, QMetaObject, QSize, Qt, QTimer, QUrl
+        from PySide6.QtCore import QByteArray, QMetaObject, QSize, Qt, QTimer, QUrl
         from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
         from PySide6.QtMultimediaWidgets import QVideoWidget
         from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton
@@ -483,8 +681,14 @@ def _build_video(
         # picture, and the same controls as a video.
         video = _AudioStage(container)
     else:
-        video = QVideoWidget(container)
+        video = QVideoWidget()
         player.setVideoOutput(video)
+        stage = _VideoStage(video, container)
+        container._video_stage = stage  # type: ignore[attr-defined]
+        with contextlib.suppress(Exception):  # the decoded size, once known
+            video.videoSink().videoSizeChanged.connect(
+                lambda: stage.set_native_size(video.videoSink().videoSize())
+            )
 
     buffer = None
     if isinstance(source, QIODevice):
@@ -495,17 +699,20 @@ def _build_video(
         buffer = source
         container._video_device = source  # type: ignore[attr-defined]
     elif isinstance(source, (bytes, bytearray)):
-        # In-memory playback: hand the player a QBuffer over the bytes, no temp
-        # file.
+        # In-memory playback: hand the player a buffer over the bytes, no temp
+        # file. One that Qt made (MemoryDevice), not a Python QBuffer: the
+        # player's demuxer and renderer threads read it, and a Python one would
+        # make every read wait for the GIL (stalls, and the teardown deadlock
+        # described at _dispose_player_async).
         byte_array = QByteArray(bytes(source))
-        buffer = QBuffer(container)
-        buffer.setData(byte_array)
-        buffer.open(QBuffer.OpenModeFlag.ReadOnly)
-        player.setSourceDevice(buffer)
+        memory = MemoryDevice(byte_array)  # shares the bytes, no second copy
+        player.setSourceDevice(memory.device)
+        _keep_until_destroyed(player, memory)
         container._video_bytes = byte_array  # type: ignore[attr-defined]
-        container._video_buffer = buffer  # type: ignore[attr-defined]
+        container._zx_grab_source = lambda: _BytesReader(memoryview(byte_array))  # type: ignore[attr-defined]
     else:
         player.setSource(QUrl.fromLocalFile(str(source)))
+        container._zx_grab_source = lambda: Path(source).open("rb")  # type: ignore[attr-defined, arg-type]  # noqa: SIM115 - closed by the grab
 
     # Controls styled to match the image stage: a glass pill with line-SVG icon
     # buttons (rewind 10s / play-pause / forward 10s), a teal seek slider and a
@@ -522,6 +729,34 @@ def _build_video(
     back_button = _vbtn("back10")
     play_button = _vbtn("play")
     fwd_button = _vbtn("fwd10")
+    zoom_button = None
+    if not audio_only:
+        zoom_button = _vbtn("zoom_in")
+        zoom_button.setToolTip(tr("preview.video_actual"))
+        zoom_button.clicked.connect(lambda: stage.toggle())
+
+        def on_mode(actual: bool) -> None:
+            zoom_button.setIcon(
+                theme.symbol_icon("zoom_out" if actual else "zoom_in", 18, "#DFE7EC")
+            )
+            zoom_button.setToolTip(tr("preview.video_fit" if actual else "preview.video_actual"))
+
+        stage.mode_changed.connect(on_mode)
+
+    grab_button = None
+    if not audio_only:
+        grab_button = _vbtn("camera")
+        grab_button.setToolTip(tr("preview.video_grab"))
+
+        def grab_frame() -> None:
+            # Only the position goes out: the frame is decoded again from the
+            # file (see thumbnail_loader.decode_video_frame_at). The player's
+            # own frame is never read back: on macOS it is a GPU picture, and
+            # QVideoFrame.toImage() on it brought the app down.
+            container.grab_requested.emit(int(player.position()))
+
+        grab_button.clicked.connect(grab_frame)
+        container._zx_grab = grab_frame  # type: ignore[attr-defined]
     position = _ClickSlider(Qt.Orientation.Horizontal, container)
     position.setObjectName("videoSeek")
     time_label = QLabel("0:00 / 0:00", container)
@@ -575,6 +810,7 @@ def _build_video(
                 items.append(
                     ("details.resolution", file_details.dimensions(size.width(), size.height()))
                 )
+                stage.set_native_size(size)
         with contextlib.suppress(Exception):
             rate = float(meta.value(QMediaMetaData.Key.VideoFrameRate) or 0)
             if rate > 0:
@@ -638,6 +874,10 @@ def _build_video(
     controls.addWidget(fwd_button)
     controls.addWidget(position, stretch=1)
     controls.addWidget(time_label)
+    if grab_button is not None:
+        controls.addWidget(grab_button)
+    if zoom_button is not None:
+        controls.addWidget(zoom_button)
 
     def cleanup() -> None:
         # THE hard constraint (from repeated macOS stack dumps): on the Qt6
@@ -668,7 +908,7 @@ def _build_video(
     container._zx_step = None if audio_only else step_frame  # type: ignore[attr-defined]
     container._zx_cleanup = cleanup  # type: ignore[attr-defined]
 
-    layout.addWidget(video, stretch=1)
+    layout.addWidget(video if audio_only else stage, stretch=1)
     layout.addWidget(control_bar)
     return container
 

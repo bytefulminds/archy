@@ -151,7 +151,7 @@ COMPONENTS: tuple[Component, ...] = (
         ("packages/typing-extensions.txt",),
     ),
     Component(
-        "Inter, JetBrains Mono and Sora fonts",
+        "JetBrains Mono font",
         "OFL-1.1",
         "https://openfontlicense.org",
         ("OFL-1.1-fonts.txt",),

@@ -73,51 +73,122 @@ _EXT_KIND = {
     ".xml": "xml",
     ".md": "markdown",
     ".markdown": "markdown",
+    ".css": "css",
+    ".scss": "css",
+    ".less": "css",
 }
 RENDERABLE = {"html", "markdown", "csv"}
 
-# VS Code "Dark+" colours: what most people know JSON/YAML to look like.
-_KEY = "#9CDCFE"
-_STRING = "#CE9178"
-_NUMBER = "#B5CEA8"
-_KEYWORD = "#569CD6"
-_COMMENT = "#6A9955"
-_SECTION = "#4EC9B0"
-_PUNCT = "#808B96"
-_TAG = "#569CD6"
-_HEADING = "#569CD6"
-# Rainbow CSV: distinct hues that all read well on the dark background.
-_RAINBOW = (
-    "#E8E8E8",
-    "#5FB3F9",
-    "#F2C55C",
-    "#7FD18B",
-    "#F28FAD",
-    "#B39DF2",
-    "#4FD1C5",
-    "#F6A15B",
-    "#A6D96A",
-    "#E57373",
-)
+# VS Code's "Dark+" and "Light+" colours: what most people know JSON/YAML to
+# look like, in the app's current appearance. The rule formats below are made
+# once; _sync_formats() re-tints them when the appearance has changed since.
+_COLOURS = {
+    "dark": {
+        "key": "#9CDCFE",
+        "string": "#CE9178",
+        "number": "#B5CEA8",
+        "keyword": "#569CD6",
+        "comment": "#6A9955",
+        "section": "#4EC9B0",
+        "punct": "#808B96",
+        "tag": "#569CD6",
+        "heading": "#569CD6",
+    },
+    "light": {
+        "key": "#0451A5",
+        "string": "#A31515",
+        "number": "#098658",
+        "keyword": "#0000FF",
+        "comment": "#008000",
+        "section": "#267F99",
+        "punct": "#6E7781",
+        "tag": "#800000",
+        "heading": "#0000FF",
+    },
+}
+_KEY, _STRING, _NUMBER, _KEYWORD = "key", "string", "number", "keyword"
+_COMMENT, _SECTION, _PUNCT, _TAG, _HEADING = "comment", "section", "punct", "tag", "heading"
+# Rainbow CSV: distinct hues that all read well on the background.
+_RAINBOW_COLOURS = {
+    "dark": (
+        "#E8E8E8",
+        "#5FB3F9",
+        "#F2C55C",
+        "#7FD18B",
+        "#F28FAD",
+        "#B39DF2",
+        "#4FD1C5",
+        "#F6A15B",
+        "#A6D96A",
+        "#E57373",
+    ),
+    "light": (
+        "#1B2126",
+        "#0B62A4",
+        "#9A6200",
+        "#237A35",
+        "#B23673",
+        "#6E3FBF",
+        "#0F7C73",
+        "#B35A12",
+        "#5E7D12",
+        "#C43D3D",
+    ),
+}
+_RAINBOW = tuple(f"rainbow{i}" for i in range(10))
+
+
+def _mode() -> str:
+    from archy.ui.theme import palette
+
+    return palette.MODE if palette.MODE in _COLOURS else "dark"
+
+
+def _colour(role: str) -> str:
+    if role.startswith("rainbow"):
+        return _RAINBOW_COLOURS[_mode()][int(role[7:])]
+    return _COLOURS[_mode()].get(role, role)
+
 
 # Show the rendered view or the source, per kind, for the rest of the session.
 _show_source = {"html": False, "markdown": False, "csv": False}
 
 
 def text_kind(name: str) -> str:
-    """'json', 'yaml', 'toml', 'csv', 'html', 'xml', 'markdown' or ''."""
+    """'json', 'yaml', 'toml', 'csv', 'html', 'xml', 'markdown', 'css' or ''."""
     dot = name.rfind(".")
     return _EXT_KIND.get(name[dot:].lower(), "") if dot >= 0 else ""
 
 
-def _fmt(color: str, *, bold: bool = False, italic: bool = False) -> QTextCharFormat:
+_shared_formats: list[tuple[QTextCharFormat, str]] = []
+_formats_mode = ""
+_module_ready = False
+
+
+def _fmt(role: str, *, bold: bool = False, italic: bool = False) -> QTextCharFormat:
+    """A text format in the colour of ``role`` for the current appearance.
+    The formats of the module-level rules are remembered, so they can follow a
+    later switch of appearance."""
     fmt = QTextCharFormat()
-    fmt.setForeground(QColor(color))
+    fmt.setForeground(QColor(_colour(role)))
     if bold:
         fmt.setFontWeight(QFont.Weight.Bold)
     if italic:
         fmt.setFontItalic(True)
+    if not _module_ready:
+        _shared_formats.append((fmt, role))
     return fmt
+
+
+def _sync_formats() -> None:
+    """Re-tint the shared rule formats when the appearance changed."""
+    global _formats_mode
+    mode = _mode()
+    if mode == _formats_mode:
+        return
+    _formats_mode = mode
+    for fmt, role in _shared_formats:
+        fmt.setForeground(QColor(_colour(role)))
 
 
 # ----------------------------------------------------------------- highlighters
@@ -262,6 +333,122 @@ class MarkupHighlighter(_StatefulHighlighter):
             pos = end
 
 
+class CssHighlighter(_StatefulHighlighter):
+    """CSS (and SCSS/Less, which nest the same way): selectors, at-rules,
+    properties, values, numbers with units, colours, strings, !important and
+    comments. A piece of text ended by ``{`` is a selector; inside braces,
+    ``name: value`` is a declaration. The block state carries the brace depth
+    and whether a comment is still open, so both span lines."""
+
+    _number = re.compile(r"(?<![\w#.-])-?(?:\d+\.?\d*|\.\d+)(?:%|[a-zA-Z]+)?")
+    _hex = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+    _string = re.compile(_STR_RE + r"|'(?:[^'\\]|\\.)*'")
+    _function = re.compile(r"[\w-]+(?=\()")
+    _word = re.compile(r"[a-zA-Z_][\w-]*")
+    _property = re.compile(r"^\s*([$@]?-{0,2}[a-zA-Z_][\w-]*)\s*(:)")
+    _at_rule = re.compile(r"@[\w-]+")
+    _important = re.compile(r"!\s*important\b", re.IGNORECASE)
+    _class_id = re.compile(r"[.#][\w-]+")
+    _pseudo = re.compile(r"::?[\w-]+")
+    _attribute = re.compile(r"\[[^\]]*\]")
+
+    def __init__(self, document: QTextDocument) -> None:
+        super().__init__(document)
+        self._f_selector = _fmt(_TAG)
+        self._f_class = _fmt(_SECTION)
+        self._f_pseudo = _fmt(_KEY)
+        self._f_property = _fmt(_KEY)
+        self._f_value = _fmt(_STRING)
+        self._f_number = _fmt(_NUMBER)
+        self._f_function = _fmt(_SECTION)
+        self._f_keyword = _fmt(_KEYWORD, bold=True)
+        self._f_punct = _fmt(_PUNCT)
+        self._f_comment = _fmt(_COMMENT, italic=True)
+
+    def highlightBlock(self, text: str) -> None:  # noqa: N802 - Qt override
+        state = max(self.previousBlockState(), 0)
+        depth, in_comment = state >> 1, state & 1
+        comments: list[tuple[int, int]] = []
+        pos = 0
+        while pos <= len(text):
+            if in_comment:
+                end = text.find("*/", pos)
+                if end < 0:
+                    comments.append((pos, len(text)))
+                    break
+                comments.append((pos, end + 2))
+                pos, in_comment = end + 2, 0
+                continue
+            start = text.find("/*", pos)
+            if start < 0:
+                break
+            pos, in_comment = start + 2, 1
+            comments.append((start, start + 2))
+        # Merge each "/*" marker with the rest of its comment.
+        merged: list[tuple[int, int]] = []
+        for a, b in comments:
+            if merged and merged[-1][1] == a:
+                merged[-1] = (merged[-1][0], b)
+            else:
+                merged.append((a, b))
+        code = list(text)
+        for a, b in merged:
+            code[a:b] = " " * (b - a)
+        masked = "".join(code)
+
+        start = 0
+        for i, char in enumerate(masked):
+            if char in "{};":
+                self._segment(masked, start, i, char, depth)
+                self.setFormat(i, 1, self._f_punct)
+                depth = depth + 1 if char == "{" else max(0, depth - 1) if char == "}" else depth
+                start = i + 1
+        self._segment(masked, start, len(masked), "", depth)
+        for a, b in merged:
+            self.setFormat(a, b - a, self._f_comment)
+        self.setCurrentBlockState(min(depth, 1 << 20) << 1 | in_comment)
+
+    def _segment(self, text: str, start: int, end: int, ender: str, depth: int) -> None:
+        piece = text[start:end]
+        if not piece.strip():
+            return
+        declaration = depth > 0 and ender != "{" and (ender or ":" in piece)
+        if piece.lstrip().startswith("@"):
+            self._values(piece, start, skip=0)
+            match = self._at_rule.search(piece)
+            if match is not None:
+                self.setFormat(start + match.start(), len(match.group()), self._f_keyword)
+        elif declaration:
+            prop = self._property.match(piece)
+            if prop is None:
+                self._values(piece, start, skip=0)
+                return
+            self.setFormat(start + prop.start(1), len(prop.group(1)), self._f_property)
+            self.setFormat(start + prop.start(2), 1, self._f_punct)
+            self._values(piece, start, skip=prop.end())
+        else:
+            self.setFormat(start, len(piece), self._f_selector)
+            for pattern, fmt in (
+                (self._class_id, self._f_class),
+                (self._pseudo, self._f_pseudo),
+                (self._attribute, self._f_value),
+            ):
+                for match in pattern.finditer(piece):
+                    self.setFormat(start + match.start(), len(match.group()), fmt)
+
+    def _values(self, piece: str, start: int, *, skip: int) -> None:
+        for pattern, fmt in (
+            (self._word, self._f_value),
+            (self._function, self._f_function),
+            (self._number, self._f_number),
+            (self._hex, self._f_number),
+            (self._string, self._f_value),
+            (self._important, self._f_keyword),
+        ):
+            for match in pattern.finditer(piece, skip):
+                self.setFormat(start + match.start(), len(match.group()), fmt)
+
+
 class MarkdownHighlighter(_StatefulHighlighter):
     _FENCE_STATE = 1
     _rules = (
@@ -366,6 +553,7 @@ def attach_highlighter(edit: QPlainTextEdit, name: str) -> QSyntaxHighlighter | 
     document = edit.document()
     if not kind or document.characterCount() > HIGHLIGHT_LIMIT:
         return None
+    _sync_formats()
     if kind == "csv":
         return RainbowCsvHighlighter(document, sniff_delimiter(edit.toPlainText(), name))
     cls = {
@@ -375,6 +563,7 @@ def attach_highlighter(edit: QPlainTextEdit, name: str) -> QSyntaxHighlighter | 
         "html": MarkupHighlighter,
         "xml": MarkupHighlighter,
         "markdown": MarkdownHighlighter,
+        "css": CssHighlighter,
     }[kind]
     return cls(document)
 
@@ -488,7 +677,7 @@ class CsvModel(QAbstractTableModel):
         self._header = rows[0] if rows else []
         self._rows = rows[1:]
         self._columns = max((len(r) for r in rows), default=0)
-        self._colors = [QColor(c) for c in _RAINBOW]
+        self._colors = [QColor(_colour(c)) for c in _RAINBOW]
 
     def rowCount(self, parent=QModelIndex()) -> int:  # noqa: ANN001, B008, N802
         return 0 if parent.isValid() else len(self._rows)
@@ -696,7 +885,7 @@ class FindBar(QFrame):
         row.setContentsMargins(10, 4, 6, 4)
         row.setSpacing(4)
         icon = QLabel()
-        icon.setPixmap(theme.symbol_icon("search", 14, theme.TEXT_SECONDARY).pixmap(14, 14))
+        icon.setPixmap(theme.symbol_pixmap("search", 14, theme.TEXT_SECONDARY))
         self.field = QLineEdit()
         self.field.setObjectName("findField")
         self.field.setPlaceholderText(tr("find.placeholder"))
@@ -925,3 +1114,7 @@ def make_text_view(
     edit._archy_highlighter = attach_highlighter(edit, name)  # type: ignore[attr-defined]
     preview = TextPreview(name, edit, resources)
     return preview, edit
+
+
+_module_ready = True  # formats made from here on belong to one preview
+_formats_mode = _mode()

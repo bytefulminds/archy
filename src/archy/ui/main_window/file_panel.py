@@ -6,17 +6,17 @@ from PySide6.QtCore import (
     QSize,
     Qt,
 )
-from PySide6.QtGui import QAction, QActionGroup
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QButtonGroup,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QListView,
     QMenu,
-    QSizePolicy,
+    QPushButton,
+    QSlider,
     QStackedWidget,
     QTableView,
     QToolButton,
@@ -29,22 +29,11 @@ from archy.services.formatting import format_modified
 from archy.services.preview import PreviewKind, kind_for_name
 from archy.ui import theme
 from archy.ui.archive_model import NAME_TIME_COLUMN
-from archy.ui.grid_delegate import GridDelegate, TileGridView
+from archy.ui.grid_delegate import LARGE_TILE, MAX_TILE, MIN_TILE, GridDelegate, TileGridView
 from archy.ui.main_window.constants import FOOTER_HEIGHT
+from archy.ui.quiet_hover import quiet_hover
 from archy.ui.settings import view_labels
-
-
-class _ListToolbar(QFrame):
-    """The bar above the file list; tells the window when its width changes,
-    so the view switch can drop its labels when they no longer fit."""
-
-    def __init__(self, on_resize) -> None:  # noqa: ANN001
-        super().__init__()
-        self._on_resize = on_resize
-
-    def resizeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
-        super().resizeEvent(event)
-        self._on_resize()
+from archy.ui.widgets import ElidedLabel, IconLabel
 
 
 class FilePanelMixin:
@@ -62,31 +51,82 @@ class FilePanelMixin:
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
 
-        self._breadcrumb = QFrame()
-        self._breadcrumb.setObjectName("breadcrumb")
-        self._breadcrumb_layout = QHBoxLayout(self._breadcrumb)
-        self._breadcrumb_layout.setContentsMargins(12, 0, 12, 0)
-        self._breadcrumb_layout.setSpacing(6)
-        col.addWidget(self._breadcrumb)
-
+        # The path, the views and sorting live in the toolbar (header.py).
         col.addWidget(self._build_archive_notice())
-        col.addWidget(self._build_list_toolbar())
 
         self._views = QStackedWidget()
         self._table = self._build_table()
         self._compact = self._build_compact_view()
-        self._grid = self._build_grid_view(large=False)
-        self._large = self._build_grid_view(large=True)
-        for view in (self._table, self._compact, self._grid, self._large):
+        self._grid = self._build_grid_view()
+        # One thumbnail view; its size is the slider. ``_large`` and view
+        # index 3 stay as names for it (older settings, the large preset).
+        self._large = self._grid
+        for view in (self._table, self._compact, self._grid):
             view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             view.customContextMenuRequested.connect(
                 lambda pos, v=view: self._show_context_menu(v, pos)
             )
             self._views.addWidget(view)
-        self._views.setCurrentIndex(3)
-        col.addWidget(self._views, stretch=1)
+        self._views.setCurrentIndex(2)
+        # Without an archive the list makes room for the start page.
+        self._panel_pages = QStackedWidget()
+        self._panel_pages.addWidget(self._build_start_page())
+        self._panel_pages.addWidget(self._views)
+        col.addWidget(self._panel_pages, stretch=1)
         col.addWidget(self._build_status_strip())
         return panel
+
+    def _build_start_page(self) -> QWidget:
+        """What the file list shows with no archive open: a place to drop one
+        and a button to choose one (recent archives are in the sidebar)."""
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(32, 32, 32, 32)
+        zone = QFrame()
+        zone.setObjectName("dropZone")
+        zone.setProperty("dropping", False)
+        zone.setMaximumSize(460, 300)
+        col = QVBoxLayout(zone)
+        col.setContentsMargins(28, 28, 28, 28)
+        col.setSpacing(8)
+        icon = IconLabel("archive", 48, theme.TEXT_DISABLED)
+        title = QLabel(tr("start.title"))
+        title.setObjectName("startTitle")
+        text = QLabel(tr("start.text"))
+        text.setObjectName("startText")
+        text.setWordWrap(True)
+        button = QPushButton(tr("start.open"))
+        button.setObjectName("primaryAction")
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(self.open_archive_dialog)
+        shortcut = QKeySequence(QKeySequence.StandardKey.Open).toString(
+            QKeySequence.SequenceFormat.NativeText
+        )
+        hint = QLabel(tr("start.hint", shortcut=shortcut))
+        hint.setObjectName("startText")
+        for widget in (title, text, hint):
+            widget.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        col.addStretch(1)
+        col.addWidget(icon, alignment=Qt.AlignmentFlag.AlignHCenter)
+        col.addSpacing(6)
+        col.addWidget(title)
+        col.addWidget(text)
+        col.addSpacing(8)
+        col.addWidget(button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        col.addWidget(hint)
+        col.addStretch(1)
+        outer.addWidget(zone, alignment=Qt.AlignmentFlag.AlignCenter)
+        self._drop_zone = zone
+        self._start_page = page
+        return page
+
+    def _show_drop_hint(self, on: bool) -> None:
+        """Highlight the drop zone while an archive is dragged over the window."""
+        zone = self._drop_zone
+        if zone.property("dropping") != on:
+            zone.setProperty("dropping", on)
+            zone.style().unpolish(zone)
+            zone.style().polish(zone)
 
     def _build_archive_notice(self) -> QWidget:
         """A noticeable (not alarming) strip about the open archive, such as a
@@ -97,7 +137,7 @@ class FilePanelMixin:
         row.setContentsMargins(12, 9, 8, 9)
         row.setSpacing(10)
         icon = QLabel()
-        icon.setPixmap(theme.symbol_icon("warning", 20, theme.WARNING).pixmap(20, 20))
+        icon.setPixmap(theme.symbol_pixmap("warning", 20, theme.WARNING))
         icon.setAlignment(Qt.AlignmentFlag.AlignTop)
         texts = QVBoxLayout()
         texts.setContentsMargins(0, 0, 0, 0)
@@ -139,11 +179,16 @@ class FilePanelMixin:
     def _build_status_strip(self) -> QWidget:
         bar = QFrame()
         bar.setObjectName("panelStatus")
+        self._status_strip = bar  # hidden while no archive is open
         bar.setFixedHeight(FOOTER_HEIGHT)
         row = QHBoxLayout(bar)
-        row.setContentsMargins(14, 0, 12, 0)
+        row.setContentsMargins(8, 0, 12, 0)
         row.setSpacing(8)
-        self._status_selection = QLabel(tr("status.no_selection"))
+        # Brings the selection back into view; left of what it acts on.
+        row.addWidget(self._build_locate_button())
+        # Shortened (whole text in the tooltip) rather than cut off.
+        self._status_selection = ElidedLabel(tr("status.no_selection"), Qt.TextElideMode.ElideRight)
+        self._status_selection.setMinimumWidth(60)
         self._status_items = QLabel(tr("count.items", count=0))
         self._status_size = QLabel("0 B")
         sep1 = QLabel("|")
@@ -155,101 +200,54 @@ class FilePanelMixin:
         row.addWidget(self._status_items)
         row.addWidget(sep2)
         row.addWidget(self._status_size)
-        row.addStretch(1)
-        self._status_msg = QLabel("")
+        self._status_msg = ElidedLabel("", Qt.TextElideMode.ElideRight)
         self._status_msg.setObjectName("statusMessage")
-        row.addWidget(self._status_msg)
-        self._status_row = row  # progress widgets are appended here
+        self._status_msg.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._status_msg.setMinimumWidth(80)
+        row.addWidget(self._status_msg, stretch=1)
+        # Progress (extracting, the folder pass, thumbnails) after the message,
+        # and the thumbnail size always at the far right.
+        progress = QHBoxLayout()
+        progress.setContentsMargins(0, 0, 0, 0)
+        progress.setSpacing(8)
+        row.addLayout(progress)
+        self._status_row = progress  # progress widgets are appended here
+        row.addWidget(self._build_tile_size())
+        # Not shown any more (the status bar counts the items); kept so the
+        # folder text can still be read, for instance by tests.
+        self._folder_hint = QLabel("")
+        self._folder_hint.hide()
         return bar
+
+    def _build_tile_size(self) -> QWidget:
+        """The size of the thumbnails, at the right of the status bar and
+        only in the thumbnail view, like the Finder. Remembered."""
+        box = QWidget()
+        box.setObjectName("tileSize")
+        layout = QHBoxLayout(box)
+        layout.setContentsMargins(6, 0, 0, 0)
+        layout.setSpacing(6)
+        small = IconLabel("apps", 12, theme.TEXT_SECONDARY)
+        large = IconLabel("apps", 16, theme.TEXT_SECONDARY)
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setObjectName("tileSlider")
+        slider.setRange(MIN_TILE, MAX_TILE)
+        slider.setSingleStep(8)
+        slider.setPageStep(32)
+        slider.setMinimumWidth(48)
+        slider.setMaximumWidth(96)
+        slider.setToolTip(tr("toolbar.tile_size"))
+        slider.setValue(self._settings.tile_size)
+        slider.valueChanged.connect(self._set_tile_side)
+        layout.addWidget(small)
+        layout.addWidget(slider)
+        layout.addWidget(large)
+        self._tile_slider = slider
+        self._tile_size = box
+        return box
 
     def _set_status(self, text: str) -> None:
         self._status_msg.setText(text)
-
-    def _build_list_toolbar(self) -> QWidget:
-        bar = _ListToolbar(self._fit_view_switch)
-        bar.setObjectName("listToolbar")
-        row = QHBoxLayout(bar)
-        row.setContentsMargins(14, 0, 10, 0)
-        row.setSpacing(8)
-
-        # On its own at the far left: it acts on the list, not on how it looks.
-        row.addWidget(self._build_locate_button())
-        row.addSpacing(4)
-
-        self._folder_hint = QLabel("")
-        self._folder_hint.setObjectName("folderHint")
-        self._folder_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        row.addWidget(self._folder_hint)
-        row.addStretch(1)
-        row.addWidget(self._build_sort_button())
-
-        switch = QFrame()
-        switch.setObjectName("viewSwitch")
-        switch.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        sl = QHBoxLayout(switch)
-        sl.setContentsMargins(3, 3, 3, 3)
-        sl.setSpacing(2)
-        self._view_group = QButtonGroup(self)
-        self._view_group.setExclusive(True)
-        specs = (
-            ("view_list", 0),
-            ("view_headline", 1),
-            ("apps", 2),
-            ("grid_view", 3),
-        )
-        labels = view_labels()
-        for icon_name, index in specs:
-            label = labels[index]
-            button = QToolButton()
-            button.setObjectName("viewButton")
-            button.setCheckable(True)
-            button.setAutoRaise(True)
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            button.setIcon(theme.toggle_icon(icon_name, 18, theme.TEXT_SECONDARY, theme.ACCENT_ON))
-            button.setIconSize(QSize(18, 18))
-            button.setText(label)
-            button.clicked.connect(lambda _c=False, i=index: self._switch_view(i))
-            self._view_group.addButton(button, index)
-            sl.addWidget(button)
-        self._view_group.button(3).setChecked(True)
-        row.addWidget(switch)
-        self._list_toolbar = bar
-        self._view_switch = switch
-        self._view_switch_full = 0  # width with labels, measured once shown
-        return bar
-
-    def _fit_view_switch(self) -> None:
-        """Labels on the view buttons when they fit, icons only (with the
-        label as tooltip) in a narrow window, instead of cut-off labels."""
-        bar = getattr(self, "_list_toolbar", None)
-        if bar is None:
-            return
-        buttons = self._view_group.buttons()
-        with_text = buttons[0].toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-        if with_text:
-            self._view_switch_full = self._view_switch.sizeHint().width()
-        if not self._view_switch_full:
-            return
-        margins = bar.layout().contentsMargins()
-        room = (
-            bar.width()
-            - margins.left()
-            - margins.right()
-            - self._sort_button.sizeHint().width()
-            - self._locate_button.sizeHint().width()
-            - 3 * bar.layout().spacing()
-            - 4
-        )
-        fits = self._view_switch_full <= room
-        if fits != with_text:
-            style = (
-                Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-                if fits
-                else Qt.ToolButtonStyle.ToolButtonIconOnly
-            )
-            for button in buttons:
-                button.setToolButtonStyle(style)
-                button.setToolTip("" if fits else button.text())
 
     # ------------------------------------------------------------- sorting
     # Every view shows the same sorted proxy, so one sort serves them all. The
@@ -397,6 +395,7 @@ class FilePanelMixin:
         table.verticalHeader().setVisible(False)
         table.horizontalHeader().setStretchLastSection(False)
         table.doubleClicked.connect(self._on_double_clicked)
+        quiet_hover(table)  # no hover flashing over the rows while it scrolls
 
         header = table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -442,9 +441,10 @@ class FilePanelMixin:
         view.setSpacing(1)
         view.setIconSize(QSize(18, 18))
         view.doubleClicked.connect(self._on_double_clicked)
+        quiet_hover(view)
         return view
 
-    def _build_grid_view(self, *, large: bool) -> QListView:
+    def _build_grid_view(self) -> QListView:
         view = TileGridView()
         view.setModel(self._proxy)
         view.setModelColumn(0)
@@ -459,12 +459,34 @@ class FilePanelMixin:
         view.setMovement(QListView.Movement.Static)
         view.setUniformItemSizes(True)
         view.setSpacing(6)
-        view.setItemDelegate(GridDelegate(self._thumbs, view, large=large))
+        view.setItemDelegate(GridDelegate(self._thumbs, view, side=self._settings.tile_size))
+        quiet_hover(view, delegate=False)  # GridDelegate checks it itself
         view.doubleClicked.connect(self._on_double_clicked)
         return view
 
+    def _set_tile_side(self, side: int) -> None:
+        """The slider moved: resize the tiles, keeping the current item in
+        view, and remember the size."""
+        if self._grid.itemDelegate().set_side(side):
+            self._grid.fit_tiles()
+            self._grid.scheduleDelayedItemsLayout()
+            self._grid.viewport().update()
+            current = self._selection.currentIndex()
+            if current.isValid() and self._views.currentIndex() == 2:
+                self._grid.scrollTo(current)
+        self._settings.set("view/tile_size", self._grid.itemDelegate().side)
+
     def _switch_view(self, index: int) -> None:
+        if index >= 3:
+            # The old "large thumbnails" view: thumbnails, at least that size.
+            index = 2
+            if self._tile_slider.value() < LARGE_TILE:
+                self._tile_slider.setValue(LARGE_TILE)
         self._views.setCurrentIndex(index)
+        button = self._view_group.button(index)
+        if button is not None and not button.isChecked():
+            button.setChecked(True)
+        self._tile_size.setVisible(index == 2)
         view_label = view_labels()[index]
         text = self._folder_hint.text()
         if "·" in text:
@@ -479,7 +501,7 @@ class FilePanelMixin:
             self._warm_folder()
 
     def _thumb_view_active(self) -> bool:
-        return self._views.currentIndex() in (2, 3)
+        return self._views.currentIndex() == 2
 
     def _warm_folder(self) -> None:
         """Start the one-pass folder prefetch (once per folder). Videos are

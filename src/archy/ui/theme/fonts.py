@@ -4,10 +4,13 @@ from pathlib import Path
 
 from PySide6.QtGui import QFontDatabase
 
-# The three bundled fonts (OFL): Inter for body/UI, JetBrains Mono for sizes and
-# paths, Sora for titles/brand. load_fonts() registers them at startup so the
-# QSS family names (see palette.UI_FAMILY / MONO_FAMILY / DISPLAY_FAMILY)
-# resolve. Files live in resources/fonts/ next to the package.
+from archy.ui.theme import palette
+
+# The interface uses the system font (SF Pro on macOS, Segoe UI on Windows, the
+# desktop's font on Linux), like the platform's own apps. Only the mono font is
+# bundled (OFL), for code, text previews and a few numbers; load_fonts()
+# registers it and records the system family in palette.UI_FAMILY. Files live
+# in resources/fonts/ next to the package.
 _FONT_DIR = Path(__file__).resolve().parent.parent.parent / "resources" / "fonts"
 
 
@@ -19,7 +22,11 @@ def load_fonts() -> None:
     if _loaded:  # the splash screen loads them before theme.apply() does
         return
     _loaded = True
-    for name in ("Inter.ttf", "JetBrainsMono.ttf", "Sora.ttf"):
-        path = _FONT_DIR / name
-        if path.exists():
-            QFontDatabase.addApplicationFont(str(path))
+    path = _FONT_DIR / "JetBrainsMono.ttf"
+    if path.exists():
+        QFontDatabase.addApplicationFont(str(path))
+    system = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
+    family = system.family()
+    palette.UI_FONT = system
+    palette.UI_FAMILY = family
+    palette.DISPLAY_FAMILY = family

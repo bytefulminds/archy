@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 
 from PySide6.QtCore import QByteArray, QSettings
@@ -11,8 +12,10 @@ from archy.i18n import tr
 # nothing extra needs writing. Every getter has a sensible default so a fresh
 # install behaves exactly as before this screen existed.
 
-# View indices match the segmented switch order in the toolbar.
-VIEW_KEYS = ("view.list", "view.compact", "view.thumbnails", "view.large_thumbnails")
+# View indices match the segmented switch order in the toolbar. (Before the
+# thumbnail size became a slider, 3 was "large thumbnails"; it reads as 2.)
+VIEW_KEYS = ("view.list", "view.compact", "view.thumbnails")
+_OLD_LARGE_VIEW = 3
 
 
 def view_labels() -> tuple[str, ...]:
@@ -40,7 +43,8 @@ _HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 _DEFAULTS = {
     "ui/language": "auto",  # "auto" (system language, else English) | a code ("nl")
-    "view/start": 3,  # Large thumbnails
+    "view/start": 2,  # Thumbnails
+    "view/tile_size": 0,  # the thumbnail size (0: not chosen yet, see tile_size)
     "view/compact_density": False,
     "slideshow/seconds": 4,
     # Sort order of every view: a column of the details table (0 Name, 1 Size,
@@ -48,7 +52,14 @@ _DEFAULTS = {
     "view/sort_column": 0,
     "view/sort_descending": False,
     "preview/fill": "contain",  # "contain" (whole image) | "cover" (fill, crop)
+    "preview/details_open": False,  # "All details" under the preview, unfolded
+    "extract/last_dest": "",  # the folder extracted to last (the sheet's default)
+    "extract/reveal": False,  # show that folder when an extraction is done
     "window/remember": True,
+    # Recently opened archives (their paths only), for the sidebar; off in
+    # Settings forgets them.
+    "recent/remember": True,
+    "recent/paths": "[]",
     # "memory" (RAM only) | "overflow" (RAM first, rest encrypted on disk) |
     # "disk" (always encrypted temp files). Older versions stored "temp" for
     # what is now "overflow".
@@ -68,6 +79,8 @@ _DEFAULTS = {
     "res/threads": 0,
     "theme/accent": DEFAULT_ACCENT,
     "theme/accent2": DEFAULT_ACCENT2,
+    # "system" (follow macOS / Windows / the desktop) | "light" | "dark"
+    "theme/appearance": "system",
     # Ask GitLab for a newer version at start-up: "ask" (not decided yet: the
     # first start asks) | "on" | "off". The version the user chose to skip.
     "updates/check": "ask",
@@ -124,7 +137,20 @@ class Settings:
     @property
     def start_view(self) -> int:
         v = self._get_int("view/start")
-        return v if 0 <= v < len(VIEW_KEYS) else 3
+        if v == _OLD_LARGE_VIEW:
+            return 2
+        return v if 0 <= v < len(VIEW_KEYS) else 2
+
+    @property
+    def tile_size(self) -> int:
+        """The thumbnail size of the slider. Not chosen yet: large for whoever
+        started in the old "large thumbnails" view, else the default."""
+        from archy.ui.grid_delegate import DEFAULT_TILE, LARGE_TILE, MAX_TILE, MIN_TILE
+
+        size = self._get_int("view/tile_size")
+        if size <= 0:
+            return LARGE_TILE if self._get_int("view/start") == _OLD_LARGE_VIEW else DEFAULT_TILE
+        return max(MIN_TILE, min(MAX_TILE, size))
 
     @property
     def sort_column(self) -> int:
@@ -144,9 +170,55 @@ class Settings:
         return self._get_bool("view/compact_density")
 
     @property
+    def extract_last_dest(self) -> str:
+        return str(self._get("extract/last_dest") or "")
+
+    @property
+    def extract_reveal(self) -> bool:
+        return self._get_bool("extract/reveal")
+
+    @property
+    def details_open(self) -> bool:
+        return self._get_bool("preview/details_open")
+
+    @property
     def preview_fill(self) -> str:
         v = str(self._get("preview/fill"))
         return v if v in ("contain", "cover") else "contain"
+
+    # ------------------------------------------------ recent archives
+    _RECENT_MAX = 12
+
+    @property
+    def remember_recent(self) -> bool:
+        return self._get_bool("recent/remember")
+
+    @property
+    def recent_archives(self) -> list[str]:
+        """Recently opened archives, the newest first (empty when the
+        setting is off)."""
+        if not self.remember_recent:
+            return []
+        try:
+            value = json.loads(str(self._get("recent/paths")))
+        except (TypeError, ValueError):
+            return []
+        if not isinstance(value, list):
+            return []
+        return [item for item in value if isinstance(item, str) and item]
+
+    def add_recent(self, path: str) -> None:
+        if not self.remember_recent:
+            return
+        paths = [path, *(p for p in self.recent_archives if p != path)]
+        self.set("recent/paths", json.dumps(paths[: self._RECENT_MAX]))
+
+    def remove_recent(self, path: str) -> None:
+        paths = [p for p in self.recent_archives if p != path]
+        self.set("recent/paths", json.dumps(paths))
+
+    def clear_recent(self) -> None:
+        self.set("recent/paths", "[]")
 
     @property
     def remember_window(self) -> bool:
@@ -213,6 +285,11 @@ class Settings:
             video_memory_bytes=opt("res/video_mb", mb),
             threads=self.res_int("res/threads") or None,
         )
+
+    @property
+    def appearance(self) -> str:
+        value = str(self._get("theme/appearance") or "system")
+        return value if value in ("system", "light", "dark") else "system"
 
     @property
     def accent(self) -> str:

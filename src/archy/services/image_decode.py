@@ -5,7 +5,7 @@ import io
 import threading
 from collections.abc import Iterator
 
-from PySide6.QtCore import QBuffer, QByteArray, QSize, Qt
+from PySide6.QtCore import QByteArray, QDataStream, QIODevice, QSize, Qt
 from PySide6.QtGui import QImage, QImageReader
 
 # Decoding image bytes for the preview and the thumbnails, in memory.
@@ -75,11 +75,32 @@ def decode_image(data: bytes, box: QSize | None = None, name: str = "") -> QImag
     )
 
 
+class MemoryDevice:
+    """A read-only QBuffer over ``data`` that Qt made itself, not Python.
+
+    A QBuffer made in Python is a PySide subclass: every call Qt makes on it
+    (isSequential, read, seek) first takes Python's lock (the GIL) to look for
+    a Python override. While an image reader picks its format plugin, Qt holds
+    one global lock and asks the device such questions; a second thread that
+    holds the GIL and waits for that same lock (QImageReader.size() keeps the
+    GIL) then never gets it, and both wait for good: the app hangs. A buffer
+    made by Qt (here the one inside a QDataStream) needs no GIL at all.
+    Keep this object alive as long as the device is in use; the device belongs
+    to it (never deleteLater() the device itself). A QByteArray is shared, not
+    copied."""
+
+    def __init__(self, data: bytes | QByteArray) -> None:
+        array = data if isinstance(data, QByteArray) else QByteArray(data)
+        self._stream = QDataStream(array)  # opens its own QBuffer, read-only
+
+    @property
+    def device(self) -> QIODevice:
+        return self._stream.device()
+
+
 def _decode_qt(data: bytes, box: QSize | None) -> QImage:
-    buffer = QBuffer()
-    buffer.setData(QByteArray(data))
-    buffer.open(QBuffer.OpenModeFlag.ReadOnly)
-    reader = QImageReader(buffer)
+    memory = MemoryDevice(data)
+    reader = QImageReader(memory.device)
     reader.setAutoTransform(True)  # EXIF orientation
     if box is not None:
         size = reader.size()  # header only
@@ -87,7 +108,9 @@ def _decode_qt(data: bytes, box: QSize | None) -> QImage:
             # The box is square, so fitting the stored (unrotated) size also
             # fits the rotated result.
             reader.setScaledSize(size.scaled(box, Qt.AspectRatioMode.KeepAspectRatio))
-    return reader.read()
+    image = reader.read()
+    del reader  # before the device it reads from
+    return image
 
 
 def _is_heif_family(data: bytes) -> bool:

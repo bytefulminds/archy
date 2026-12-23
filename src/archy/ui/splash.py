@@ -30,22 +30,24 @@ def _card(ratio: float) -> QPixmap:
     body = QLinearGradient(card.topLeft(), card.bottomLeft())
     body.setColorAt(0.0, QColor(palette._WIN_TOP))
     body.setColorAt(1.0, QColor(palette._WIN_BOTTOM))
-    painter.setPen(QColor(255, 255, 255, 30))
+    edge = QColor(palette.TEXT_PRIMARY)
+    edge.setAlpha(30)
+    painter.setPen(edge)
     painter.setBrush(body)
-    painter.drawRoundedRect(card, 18, 18)
+    painter.drawRoundedRect(card, 12, 12)
 
     logo = QPixmap(str(_ICON))
     if not logo.isNull():
         painter.drawPixmap(QRectF((_W - 72) / 2, 34, 72, 72), logo, QRectF(logo.rect()))
 
-    title = QFont(palette.DISPLAY_FAMILY)
+    title = QFont(palette.UI_FONT) if palette.UI_FONT is not None else QFont()
     title.setPixelSize(24)
     title.setWeight(QFont.Weight.DemiBold)
     painter.setFont(title)
     painter.setPen(QColor(palette.TEXT_PRIMARY))
     painter.drawText(QRectF(0, 116, _W, 32), Qt.AlignmentFlag.AlignCenter, "Archy")
 
-    small = QFont(palette.UI_FAMILY)
+    small = QFont(palette.UI_FONT) if palette.UI_FONT is not None else QFont()
     small.setPixelSize(12)
     painter.setFont(small)
     painter.setPen(QColor(palette.TEXT_SECONDARY))

@@ -22,6 +22,7 @@ from archy.core.tree import TreeNode
 from archy.i18n import tr
 from archy.services.preview import PreviewKind
 from archy.services.temp_files import TempManager
+from archy.ui import theme
 from archy.ui.archive_model import ArchiveTableModel, FolderSortProxy
 from archy.ui.busy_overlay import BusyOverlay
 from archy.ui.extract_worker import ExtractWorker
@@ -37,12 +38,14 @@ from archy.ui.main_window.chrome import (
 from archy.ui.main_window.editing import EditingMixin
 from archy.ui.main_window.extract import ExtractMixin
 from archy.ui.main_window.file_panel import FilePanelMixin
-from archy.ui.main_window.header import HeaderMixin
+from archy.ui.main_window.frame_grab import FrameGrabMixin
+from archy.ui.main_window.header import MAC, HeaderMixin
 from archy.ui.main_window.locking import LockMixin
 from archy.ui.main_window.navigation import MouseNavFilter, NavigationMixin
 from archy.ui.main_window.nested import NestedMixin
 from archy.ui.main_window.opening import OpeningMixin
 from archy.ui.main_window.preview import PreviewMixin
+from archy.ui.main_window.quick_look import QuickLookMixin
 from archy.ui.main_window.search import SearchMixin
 from archy.ui.main_window.selection import SelectionMixin
 from archy.ui.main_window.sidebar import SidebarMixin
@@ -60,6 +63,7 @@ class MainWindow(
     SidebarMixin,
     FilePanelMixin,
     PreviewMixin,
+    QuickLookMixin,
     ActionsMixin,
     OpeningMixin,
     NavigationMixin,
@@ -68,6 +72,7 @@ class MainWindow(
     SearchMixin,
     LockMixin,
     EditingMixin,
+    FrameGrabMixin,
     ExtractMixin,
     SettingsMixin,
     UpdatesMixin,
@@ -80,8 +85,9 @@ class MainWindow(
 
     The window's methods live in topic mixins (one file per concern: header,
     sidebar, file panel, preview, actions, opening, navigation, selection,
-    search, lock and save, editing, extract, settings, window frame). This class only wires them
-    together in ``__init__``; each mixin holds the methods for its concern.
+    search, lock and save, editing, frame grabs, extract, settings, window
+    frame). This class only wires them together in ``__init__``; each mixin
+    holds the methods for its concern.
 
     Navigation is folder-based (like 7-Zip): double-click a folder to enter, the
     breadcrumb or Backspace to go back. Single-clicking a file previews it. Text
@@ -94,10 +100,28 @@ class MainWindow(
         super().__init__()
         self.setWindowTitle("Archy")
         self.resize(1180, 720)
-        # Frameless, custom-chrome window (Soft Depth). Translucent so the
-        # rounded windowRoot corners composite over the desktop.
-        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        if MAC:
+            # A real macOS window whose content reaches under the title bar:
+            # the toolbar is the title bar, the system keeps the traffic
+            # lights, the rounded corners, the shadow and resizing.
+            self.setWindowFlags(
+                Qt.WindowType.Window
+                | Qt.WindowType.ExpandedClientAreaHint
+                | Qt.WindowType.NoTitleBarBackgroundHint
+            )
+            self.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
+        else:
+            # Windows and Linux: frameless, with the toolbar as the title bar
+            # and its own window buttons.
+            self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+            if sys.platform != "win32":
+                # Linux: translucent, so Archy's rounded corners composite over
+                # the desktop. Windows: opaque, the system rounds it (see
+                # ui/win_frame.py: a video made the see-through corners black).
+                self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        # The sidebar and the preview: on unless switched off in the toolbar.
+        self._sidebar_wanted = True
+        self._preview_wanted = True
         self.setAcceptDrops(True)  # drag files in from the OS to add them
         self._grips: list[_ResizeGrip] = []
 
@@ -130,6 +154,10 @@ class MainWindow(
         self._editor: QPlainTextEdit | None = None
         self._editing_node: TreeNode | None = None
         self._edit_encoding = "utf-8"
+        # True while the list is rebuilt under a preview that must stay as it
+        # is (a frame grab, see frame_grab.py).
+        self._preview_frozen = False
+        self._grab_dir = None  # where grabs from a read-only archive go
 
         # Off-thread preview loading. Each selection bumps _req_id; results with
         # a stale id are ignored.
@@ -189,6 +217,7 @@ class MainWindow(
 
         # Fullscreen preview state.
         self._fs_window: _FullscreenWindow | None = None
+        self._ql = None  # Quick Look, when open (quick_look.py)
         self._fullscreenable = False
 
         self._model = ArchiveTableModel()
@@ -213,6 +242,8 @@ class MainWindow(
 
         self._splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self._splitter.setObjectName("workspace")
+        # A 1px line between the panels (the handle is the separator).
+        self._splitter.setHandleWidth(1)
         self._sidebar = self._build_sidebar()
         self._file_panel = self._build_file_panel()
         self._preview_panel = self._build_preview_panel()
@@ -232,6 +263,10 @@ class MainWindow(
         # drop shadow comes from the OS (macOS shadows a translucent frameless
         # window around its opaque, rounded content) rather than a painted margin.
         central = QWidget()
+        if MAC:
+            # The toolbar itself goes under the title bar (no safe-area gap).
+            for widget in (central, root):
+                widget.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
         self._outer = QVBoxLayout(central)
         self._outer.setContentsMargins(0, 0, 0, 0)
         self._outer.setSpacing(0)
@@ -241,16 +276,16 @@ class MainWindow(
         self.statusBar().hide()  # a custom bottom strip replaces the native one
         self._build_resize_grips(central)
         self._build_progress_widgets()
+        self._init_quick_look()
         self._prepare_for_web_pages()
-        # The mouse's back/forward buttons, wherever they are pressed (the
-        # views' viewports take mouse presses before the window sees them).
+        # The mouse's back/forward buttons, wherever they are pressed in the
+        # window: filtered on the native window once it exists (showEvent).
         self._mouse_nav = MouseNavFilter(
-            lambda step: self.go_back() if step < 0 else self.go_forward()
+            self, lambda step: self.go_back() if step < 0 else self.go_forward()
         )
-        for widget in (self, self._table, self._compact, self._grid, self._large):
-            target = widget.viewport() if hasattr(widget, "viewport") else widget
-            target.installEventFilter(self._mouse_nav)
-        self._preview_container.installEventFilter(self._mouse_nav)
+        # The system switched between light and dark: follow it when the
+        # appearance setting says "system".
+        theme.watch_system(self._on_system_scheme)
         self._set_status(tr("status.ready"))
         self._update_nav_state()
         self._update_open_state()

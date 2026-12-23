@@ -7,7 +7,7 @@
 **Look inside your archives like a normal folder: browse, preview and take out
 what you need, without unpacking anything.**
 
-**Version 0.3.0** · [download](https://gitlab.com/bytefulminds/archy/-/releases) for Windows, macOS and Linux
+**Version 0.4.0** · [download](https://gitlab.com/bytefulminds/archy/-/releases) for Windows, macOS and Linux
 
 [![pipeline](https://gitlab.com/bytefulminds/archy/badges/main/pipeline.svg)](https://gitlab.com/bytefulminds/archy/-/pipelines)
 ![license: MIT](https://img.shields.io/badge/license-MIT-45C0CD)
@@ -16,7 +16,10 @@ what you need, without unpacking anything.**
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/browse-thumbnails.png" alt="Archy showing a folder of photos inside a 7z archive as thumbnails, with one photo open in the preview pane" width="900">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/browse-thumbnails-dark.png">
+    <img src="docs/screenshots/browse-thumbnails.png" alt="Archy showing a folder of photos inside a 7z archive as thumbnails, with one photo open in the preview pane" width="900">
+  </picture>
 </p>
 
 Archy opens zip, 7z, tar and other archives and shows what is inside as if it
@@ -30,6 +33,18 @@ backups too: Archy does not ask you to pack them again before it can show them
 quickly.
 
 ## What you can do with Archy
+
+### At home on your computer
+
+Archy looks and works like the apps around it: one toolbar in the title bar,
+the system's own font, and light or dark the way your Mac or PC is set. Press
+Space to see a file large with Quick Look, and use the arrow keys to go
+through the folder; a video or a song goes on where it was.
+
+<p align="center">
+  <img src="docs/screenshots/browse-thumbnails-dark.png" alt="The same folder of photos in the dark appearance" width="49%">
+  <img src="docs/screenshots/quick-look.png" alt="Quick Look showing a photo large over the window, with buttons for the previous and next file" width="49%">
+</p>
 
 ### Photos and videos, without unpacking
 
@@ -93,11 +108,13 @@ open their folders much faster than before, without repacking.
 ### Find a word, take out what you need
 
 Press Ctrl+F in any text file to find a word in it. Extract a few files, a
-folder or everything, with a clear progress window, or simply drag files out.
+folder or everything: a sheet says what and where to, and then it runs in the
+background while you go on browsing, with a ring in the toolbar that shows how
+far it is. Or simply drag files out.
 
 <p align="center">
   <img src="docs/screenshots/find-in-file.png" alt="Find in a Python file, with every match highlighted and a counter" width="49%">
-  <img src="docs/screenshots/extract-dialog.png" alt="The extraction window showing the current file, a progress bar, speed and time left" width="49%">
+  <img src="docs/screenshots/extract-sheet.png" alt="The extraction sheet with the number of files, the destination folder and a button to choose another" width="49%">
 </p>
 
 ### Safe changes, private by design

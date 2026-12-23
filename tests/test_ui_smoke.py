@@ -208,6 +208,16 @@ def test_thumbnail_view_loads_whole_zip_folder(tmp_path) -> None:
             break
         time.sleep(0.01)
     assert all(p in window._thumbs._cache for p in paths)
+    # Back in this folder later: everything is cached, so there is no work and
+    # the status strip must not keep "Loading thumbnails 0 / n" up.
+    window._thumbs.clear()
+    window._thumbs.set_folder(window._display_folder_files())
+    settle = time.monotonic() + 0.6  # past the progress throttle
+    while time.monotonic() < settle:
+        app.processEvents()
+        time.sleep(0.01)
+    assert window._thumbs._last_progress == (0, 0)
+    assert window._thumb_state == (0, 0)
     window.close()
 
 
@@ -429,8 +439,18 @@ def test_extract_dialog_follows_progress_and_shows_the_result(tmp_path, monkeypa
     window._extract_worker.progress.connect(lambda d, t, n, f: names.append(n))
     window._extract_worker.finished.connect(finished.append)
     window.extract_all()
+    sheet = window._extract_sheet  # what and where to, before it starts
+    assert sheet is not None and sheet.isVisible()
+    sheet._choose()  # the folder dialog (picks dest here)
+    assert sheet.dest() == str(dest)
+    sheet.reveal.setChecked(False)
+    sheet.confirm()
+    assert window._extract_sheet is None
+    assert window._extract_ring.isVisible()  # the toolbar shows it running
     dialog = window._extract_dialog
-    assert dialog is not None and dialog.isVisible()
+    assert dialog is not None and not dialog.isVisible()  # details on a click
+    window._on_extract_ring()
+    assert dialog.isVisible()
     deadline = time.monotonic() + 30
     while not finished and time.monotonic() < deadline:
         app.processEvents()
@@ -442,6 +462,8 @@ def test_extract_dialog_follows_progress_and_shows_the_result(tmp_path, monkeypa
     assert dialog._bar.value() == 1000
     assert "20 of 20" in dialog._numbers.text()
     assert len(list(dest.rglob("*.bin"))) == 20
+    assert window._extract_ring._done  # a check mark; a click shows the files
+    assert window._settings.extract_last_dest == str(dest)
     dialog.accept()
     window.close()
 
@@ -1124,8 +1146,7 @@ def test_back_forward_mouse_buttons_and_breadcrumb_folders(tmp_path) -> None:  #
     window.go_forward()
     assert where() == "2024"
 
-    # The mouse's back button, pressed over the file list.
-    viewport = window._table.viewport()
+    # The mouse's back button (the native window gets it first).
     press = QMouseEvent(
         QMouseEvent.Type.MouseButtonPress,
         QPointF(10, 10),
@@ -1134,7 +1155,7 @@ def test_back_forward_mouse_buttons_and_breadcrumb_folders(tmp_path) -> None:  #
         Qt.MouseButton.BackButton,
         Qt.KeyboardModifier.NoModifier,
     )
-    QApplication.sendEvent(viewport, press)
+    QApplication.sendEvent(window.windowHandle(), press)
     assert where() == ""
 
     # The "/" after 2024 lists its folders; picking one jumps sideways.
@@ -1317,7 +1338,9 @@ def test_thumbnail_tiles_grow_to_fill_the_row(tmp_path) -> None:  # noqa: ANN001
     import zipfile
 
     from archy.ui import theme
-    from archy.ui.grid_delegate import MAX_GROW
+    from archy.ui.grid_delegate import DEFAULT_TILE as GRID_DEFAULT_TILE
+    from archy.ui.grid_delegate import LARGE_TILE as GRID_LARGE_TILE
+    from archy.ui.grid_delegate import MAX_GROW, MAX_SIDE
     from archy.ui.main_window import MainWindow
 
     archive = tmp_path / "photos.zip"
@@ -1330,9 +1353,12 @@ def test_thumbnail_tiles_grow_to_fill_the_row(tmp_path) -> None:  # noqa: ANN001
     window.resize(1200, 800)
     window.show()
     _open(window, archive)
-    for view_index, view in ((2, window._grid), (3, window._large)):
-        window._switch_view(view_index)
+    view = window._grid
+    for side in (GRID_DEFAULT_TILE, GRID_LARGE_TILE):  # two slider positions
+        window._switch_view(2)
+        window._tile_slider.setValue(side)
         base_w = view.itemDelegate()._base[0]
+        grow = max(base_w, min(int(base_w * MAX_GROW), MAX_SIDE))
         widths = set()
         for width in (950, 1080, 1210, 1500):
             window.resize(width, 800)
@@ -1349,9 +1375,9 @@ def test_thumbnail_tiles_grow_to_fill_the_row(tmp_path) -> None:  # noqa: ANN001
             # The row is filled: what is left is less than the spacing plus a
             # scroll bar, never most of a tile (unless the tiles are as large
             # as they may get, with one or two columns).
-            capped = first.width() == int(base_w * MAX_GROW)
+            capped = first.width() == grow
             assert gap < 30 or capped, (width, gap, first.width())
-            assert base_w <= first.width() <= base_w * MAX_GROW
+            assert base_w <= first.width() <= grow
             widths.add(first.width())
         assert len(widths) > 1  # the tiles follow the width
     window.close()
@@ -1449,7 +1475,7 @@ def test_folder_loading_shows_it_is_busy_before_the_first_file() -> None:
     window.show()
     window._on_prefetch_started(300)
     bar = window._prefetch_bar
-    assert window._prefetch_label.isVisible()
+    assert not window._prefetch_label.isHidden()  # the strip itself needs an archive
     assert (bar.minimum(), bar.maximum()) == (0, 0)  # a busy bar, moving on its own
     window._on_prefetch_activity(-1, -1)  # still busy, nothing known
     assert (bar.minimum(), bar.maximum()) == (0, 0)
@@ -1464,7 +1490,7 @@ def test_folder_loading_shows_it_is_busy_before_the_first_file() -> None:
     window._prefetcher.activity.emit(3 * 1024**3, 12 * 1024**3)
     assert (bar.maximum(), bar.value()) == (1000, 250)
     window._on_prefetch_done()
-    assert not window._prefetch_label.isVisible()
+    assert window._prefetch_label.isHidden()
     window.close()
 
 
@@ -1750,3 +1776,880 @@ def test_number_fields_in_the_settings_show_their_value() -> None:
         needed = field.fontMetrics().horizontalAdvance(spin.text())
         assert field.width() - 2 * settings_dialog.SPIN_TEXT_MARGIN >= needed, spin.text()
         spin.close()
+
+
+@pytest.mark.parametrize("kind", ["zip", "7z"])
+def test_renaming_a_folder_moves_all_of_it(tmp_path, monkeypatch, kind) -> None:  # noqa: ANN001
+    # The folder's own entries ("map/", "map/leeg/") move too: left behind,
+    # the old folder stayed in the archive next to the renamed one, and an
+    # empty subfolder did not come along.
+    import zipfile
+
+    import py7zr
+
+    from archy.ui.main_window import MainWindow, editing
+
+    archive = tmp_path / f"t.{kind}"
+    if kind == "zip":
+        with zipfile.ZipFile(archive, "w") as zf:
+            for name in ("map/", "map/sub/", "map/leeg/"):
+                zf.writestr(name, b"")
+            zf.writestr("map/a.txt", b"a")
+            zf.writestr("map/sub/b.txt", b"b")
+            zf.writestr("other.txt", b"o")
+    else:
+        src = tmp_path / "src"
+        (src / "map" / "sub").mkdir(parents=True)
+        (src / "map" / "leeg").mkdir()
+        (src / "map" / "a.txt").write_bytes(b"a")
+        (src / "map" / "sub" / "b.txt").write_bytes(b"b")
+        with py7zr.SevenZipFile(archive, "w") as z:
+            z.writeall(src / "map", "map")
+    app = _app()
+    window = MainWindow()
+    window.show()
+    _open(window, archive)
+    monkeypatch.setattr(editing.soft_dialog, "prompt_text", lambda *a, **k: "nieuw")
+    window._select_path("map")
+    window.rename_selected()
+    window.save_archive(blocking=True)
+    app.processEvents()
+    names = {e.path.rstrip("/") for e in window._backend.list_entries()}
+    assert not any(n == "map" or n.startswith("map/") for n in names), names
+    assert {"nieuw", "nieuw/sub", "nieuw/leeg", "nieuw/a.txt", "nieuw/sub/b.txt"} <= names
+    window.close()
+
+
+def test_mouse_back_works_anywhere_in_the_window(tmp_path) -> None:  # noqa: ANN001
+    # The press reaches the native window first, wherever the pointer is (the
+    # sidebar, the preview); a quick second press is a double click and
+    # counts too.
+    import zipfile
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "trip.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a/b/c/x.txt", "x")
+    app = _app()
+    window = MainWindow()
+    window.resize(1000, 650)
+    window.show()
+    app.processEvents()
+    _open(window, archive)
+    for name in ("a", "b", "c"):
+        window._enter_folder(window._nav[-1].children[name])
+
+    def where() -> str:
+        return "/".join(node.name for node in window._nav[1:])
+
+    def press(kind, widget, button) -> None:  # noqa: ANN001
+        point = QPointF(widget.mapTo(window, widget.rect().center()))
+        event = QMouseEvent(kind, point, point, button, button, Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(window.windowHandle(), event)
+
+    Press, Double = QMouseEvent.Type.MouseButtonPress, QMouseEvent.Type.MouseButtonDblClick
+    press(Press, window._sidebar, Qt.MouseButton.BackButton)
+    assert where() == "a/b"
+    press(Double, window._preview_panel, Qt.MouseButton.BackButton)
+    assert where() == "a"
+    press(Press, window._preview_panel, Qt.MouseButton.ForwardButton)
+    assert where() == "a/b"
+    press(Press, window._preview_panel, Qt.MouseButton.LeftButton)  # other buttons pass
+    assert where() == "a/b"
+
+    # Mouse software on macOS (Logitech Options+) sends the side buttons as a
+    # swipe: 180 degrees is back, 0 is forward, up and down do nothing.
+    from PySide6.QtGui import QNativeGestureEvent, QPointingDevice
+
+    def swipe(angle: float) -> None:
+        point = QPointF(window._sidebar.mapTo(window, window._sidebar.rect().center()))
+        event = QNativeGestureEvent(
+            Qt.NativeGestureType.SwipeNativeGesture,
+            QPointingDevice.primaryPointingDevice(),
+            3,
+            point,
+            point,
+            point,
+            angle,
+            QPointF(),
+            0,
+        )
+        QApplication.sendEvent(window.windowHandle(), event)
+
+    swipe(180.0)
+    assert where() == "a"
+    swipe(0.0)
+    assert where() == "a/b"
+    swipe(90.0)
+    assert where() == "a/b"
+    window.close()
+
+
+def test_a_long_path_folds_into_clickable_dots(tmp_path) -> None:  # noqa: ANN001
+    # The folders between the archive and the current one become "…" (the
+    # name in the tooltip, still clickable) so the path fits the toolbar; a
+    # wide window shows the whole path again.
+    import zipfile
+
+    from archy.ui.main_window import MainWindow
+
+    deep = ["Vakantie Dolomieten 2026", "Dag drie Seceda", "Zonsopgang boven", "Nog een map"]
+    archive = tmp_path / "Test.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("/".join(deep) + "/x.txt", "x")
+    app = _app()
+    window = MainWindow()
+    window.resize(1300, 650)  # the path is in the toolbar: a narrowish window
+    window.show()
+    _open(window, archive)
+    for name in deep:
+        window._enter_folder(window._nav[-1].children[name])
+    for _ in range(5):
+        app.processEvents()
+
+    def crumbs() -> list[str]:
+        app.processEvents()
+        buttons = [b for b, _name in window._crumbs_middle] + [window._crumb_last[0]]
+        return ["Test.zip", *(b.text() for b in buttons)]
+
+    shown = crumbs()
+    assert shown[0] == "Test.zip" and shown[-1] == "Nog een map"
+    assert "…" in shown, shown
+    extract = window._extract_button
+    assert extract.width() >= extract.sizeHint().width()  # the toolbar stays readable
+    dots = next(b for b, _name in window._crumbs_middle if b.text() == "…")
+    assert dots.toolTip() in deep
+    target = deep.index(dots.toolTip())
+    dots.click()
+    assert [n.name for n in window._nav[1:]] == deep[: target + 1]
+
+    window.resize(1900, 650)
+    for name in deep[target + 1 :]:
+        window._enter_folder(window._nav[-1].children[name])
+    for _ in range(5):
+        app.processEvents()
+    assert crumbs() == ["Test.zip", *deep]
+    window.close()
+
+
+def test_video_thumbnails_of_a_store_7z_come_without_scrolling(tmp_path) -> None:  # noqa: ANN001
+    # On a solid archive the folder pass makes the photos; the videos it
+    # leaves out used to wait until their tile was painted. Now they follow
+    # in the background (streamed from a Store 7z), one at a time.
+    import io
+    import time
+
+    py7zr = pytest.importorskip("py7zr")
+    av = pytest.importorskip("av")
+    from archy.core.factory import backend_for
+    from archy.ui.thumbnail_loader import ThumbnailLoader
+
+    app = _app()
+    video = io.BytesIO()
+    _write_tiny_video(av, video)
+    archive = tmp_path / "store.7z"
+    with py7zr.SevenZipFile(archive, "w", filters=[{"id": py7zr.FILTER_COPY}]) as z:
+        for i in range(3):
+            z.writestr(video.getvalue(), f"clips/clip{i}.mp4")
+    backend = backend_for(archive)
+    backend.list_entries()
+    loader = ThumbnailLoader()
+    loader.set_backend(backend)
+    entries = [e for e in backend.list_entries() if not e.is_dir]
+    assert all(backend.can_stream(e) for e in entries)
+    loader.set_active(True)
+    loader.set_folder(entries)  # no tile asks for anything
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and len(loader._cache) < 3:
+        app.processEvents()
+        time.sleep(0.01)
+    assert sorted(loader._cache) == sorted(e.path for e in entries)
+
+    # While a folder pass runs, the videos wait for it (no competing reads).
+    loader.clear()
+    loader._cache.clear()
+    loader.set_pass_active(True)
+    loader.set_folder(entries)
+    for _ in range(20):
+        app.processEvents()
+    assert not loader._pending
+
+
+def test_a_video_shows_at_100_percent_and_drags_like_a_photo() -> None:
+    # Fit or 100% (one video pixel per point): a click on the video toggles
+    # it, at the clicked point; at 100% the video is dragged around by hand.
+    import io
+    import time
+
+    av = pytest.importorskip("av")
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    from archy.services.providers import build_preview_widget
+
+    app = _app()
+    video = io.BytesIO()
+    with av.open(video, "w", format="mp4") as out:
+        stream = out.add_stream("mpeg4", rate=25)
+        stream.width, stream.height, stream.pix_fmt = 640, 480, "yuv420p"
+        for i in range(10):
+            frame = av.VideoFrame(640, 480, "rgb24")
+            frame.planes[0].update(bytes([i * 20]) * (640 * 480 * 3))
+            for packet in stream.encode(frame.reformat(format="yuv420p")):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+    widget = build_preview_widget("clip.mp4", video.getvalue())
+    widget.resize(320, 300)
+    widget.show()
+    stage = widget._video_stage
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not stage._native.isValid():
+        app.processEvents()
+        time.sleep(0.01)
+    assert (stage._native.width(), stage._native.height()) == (640, 480)
+    picture = stage.widget()
+    assert picture.width() <= stage.viewport().width()  # fitted
+
+    def mouse(kind, x: int, y: int) -> None:  # noqa: ANN001
+        point = QPointF(x, y)
+        event = QMouseEvent(
+            kind,
+            point,
+            point,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton
+            if kind != QMouseEvent.Type.MouseButtonRelease
+            else Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(picture, event)
+        app.processEvents()
+
+    mouse(QMouseEvent.Type.MouseButtonPress, 10, 10)  # a click: 100% at that corner
+    mouse(QMouseEvent.Type.MouseButtonRelease, 10, 10)
+    assert stage.actual and (picture.width(), picture.height()) == (640, 480)
+    assert picture.cursor().shape() == Qt.CursorShape.OpenHandCursor
+    start = QPoint(stage.horizontalScrollBar().value(), stage.verticalScrollBar().value())
+    mouse(QMouseEvent.Type.MouseButtonPress, 100, 100)  # drag 40 left, 30 up
+    mouse(QMouseEvent.Type.MouseMove, 60, 70)
+    mouse(QMouseEvent.Type.MouseButtonRelease, 60, 70)
+    moved = QPoint(stage.horizontalScrollBar().value(), stage.verticalScrollBar().value())
+    assert moved - start == QPoint(40, 30)
+    assert stage.actual  # a drag is no click
+
+    # As on a real screen: the pointer has one place on screen, and its place
+    # in the video shifts as the video moves under it. Every step of a slow
+    # drag moves the picture the same way, never back (that was the jitter).
+    def screen_mouse(kind, glob: QPoint) -> None:  # noqa: ANN001
+        local = QPointF(picture.mapFromGlobal(glob))
+        held = (
+            Qt.MouseButton.NoButton
+            if kind == QMouseEvent.Type.MouseButtonRelease
+            else (Qt.MouseButton.LeftButton)
+        )
+        event = QMouseEvent(
+            kind,
+            local,
+            QPointF(glob),
+            Qt.MouseButton.LeftButton,
+            held,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(picture, event)
+        app.processEvents()
+
+    def scrolled() -> QPoint:
+        return QPoint(stage.horizontalScrollBar().value(), stage.verticalScrollBar().value())
+
+    origin = stage.viewport().mapToGlobal(QPoint(200, 150))
+    begin = scrolled()
+    screen_mouse(QMouseEvent.Type.MouseButtonPress, origin)
+    steps = []
+    for i in range(1, 9):  # 8 steps of 5 points to the left and 3 up
+        screen_mouse(QMouseEvent.Type.MouseMove, origin - QPoint(5 * i, 3 * i))
+        steps.append(scrolled() - begin)
+    screen_mouse(QMouseEvent.Type.MouseButtonRelease, origin - QPoint(40, 24))
+    assert steps == [QPoint(5 * i, 3 * i) for i in range(1, 9)]
+    assert stage.actual
+    stage.toggle()  # the 100% button
+    assert not stage.actual and picture.width() <= stage.viewport().width()
+    widget._zx_cleanup()
+    widget.close()
+
+
+def _wait_for(ready, timeout: float = 15.0) -> None:  # noqa: ANN001
+    import time
+
+    from PySide6.QtWidgets import QApplication
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and not ready():
+        QApplication.processEvents()
+        time.sleep(0.01)
+    assert ready()
+
+
+def _shown_video(window):  # noqa: ANN001, ANN202
+    """The video preview, once the player has opened the video."""
+
+    def shown():  # noqa: ANN202
+        item = window._preview_layout.itemAt(0)
+        widget = item.widget() if item is not None else None
+        return widget if hasattr(widget, "_zx_grab") else None
+
+    _wait_for(lambda: shown() is not None and shown()._video_player.duration() > 0)
+    return shown()
+
+
+def _seek(video, ms: int) -> None:  # noqa: ANN001
+    video._video_player.setPosition(ms)
+    _wait_for(lambda: video._video_player.position() == ms)
+
+
+@pytest.mark.parametrize("kind", ["zip", "7z", "7z-store"])
+def test_a_frame_grab_goes_next_to_the_video(tmp_path, kind) -> None:  # noqa: ANN001
+    # clip.mp4 -> clip_framegrab_1.png, then _2, in the video's folder, as
+    # unsaved changes; the video stays as it is (same player, not reloaded).
+    # The grab is the frame at the player's position, before any play too;
+    # "7z-store" plays (and grabs) from a stream instead of from memory.
+    import zipfile
+
+    av = pytest.importorskip("av")
+    py7zr = pytest.importorskip("py7zr")
+    from PySide6.QtGui import QImage
+
+    from archy.ui.main_window import MainWindow
+
+    clip = tmp_path / "clip.mp4"
+    _write_tiny_video(av, clip)
+    archive = tmp_path / f"t.{kind}"
+    if kind == "zip":
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.write(clip, "films/clip.mp4")
+            zf.writestr("films/clip_framegrab_4.png", b"an older grab")
+    else:
+        filters = [{"id": py7zr.FILTER_COPY}] if kind == "7z-store" else None
+        with py7zr.SevenZipFile(archive, "w", filters=filters) as z:
+            z.write(clip, "films/clip.mp4")
+    app = _app()
+    window = MainWindow()
+    window.show()
+    _open(window, archive)
+    window._enter_folder(window._nav[0].children["films"])
+    window._select_path("films/clip.mp4")
+    video = _shown_video(window)
+    player = video._video_player
+    first = 5 if kind == "zip" else 1
+
+    def grabs() -> set[str]:
+        return {
+            e.path
+            for e in window._backend.list_effective_entries()
+            if e.path.startswith("films/clip_framegrab_")
+        }
+
+    before = grabs()
+    video._zx_grab()  # at 0:00, never played: the first frame
+    _wait_for(lambda: len(grabs()) == len(before) + 1)
+    _seek(video, 600)  # frame 15 of the 25 (0.60 s)
+    video._zx_grab()
+    _wait_for(lambda: len(grabs()) == len(before) + 2)
+    names = grabs()
+    assert {f"films/clip_framegrab_{first}.png", f"films/clip_framegrab_{first + 1}.png"} <= names
+    assert window._preview_layout.itemAt(0).widget() is video  # still the same preview
+    assert video._video_player is player
+    assert window._save_action.isEnabled()  # an unsaved change
+    shown = {window._model.node_for_row(r).name for r in range(window._model.rowCount())}
+    assert f"clip_framegrab_{first + 1}.png" in shown
+    current = window._node_at(window._selection.currentIndex())
+    assert current is not None and current.path == "films/clip.mp4"
+    window.save_archive(blocking=True)
+    app.processEvents()
+    entry = next(
+        e for e in window._backend.list_entries() if e.path == f"films/clip_framegrab_{first}.png"
+    )
+    image = QImage.fromData(window._backend.read_bytes(entry))
+    assert (image.width(), image.height()) == (64, 48)
+    later = next(
+        e
+        for e in window._backend.list_entries()
+        if e.path == f"films/clip_framegrab_{first + 1}.png"
+    )
+    frame15 = QImage.fromData(window._backend.read_bytes(later))
+    # The tiny video's frame i is grey level i * 8: 0 first, 120 at frame 15.
+    assert image.pixelColor(32, 24).red() < 12
+    assert abs(frame15.pixelColor(32, 24).red() - 120) < 12
+    window.close()  # the save already replaced the preview (and released the video)
+
+
+def test_a_frame_grab_from_a_read_only_archive_goes_to_a_folder(tmp_path, monkeypatch) -> None:  # noqa: ANN001
+    # An archive that cannot be changed: the folder is asked once, the grabs
+    # are numbered after what is already there and never replace a file.
+    import zipfile
+
+    av = pytest.importorskip("av")
+    from PySide6.QtWidgets import QFileDialog
+
+    from archy.ui.main_window import MainWindow
+
+    clip = tmp_path / "clip.mp4"
+    _write_tiny_video(av, clip)
+    archive = tmp_path / "t.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.write(clip, "clip.mp4")
+    out = tmp_path / "grabs"
+    out.mkdir()
+    (out / "clip_framegrab_1.png").write_bytes(b"keep me")
+    asked = []
+    monkeypatch.setattr(
+        QFileDialog, "getExistingDirectory", lambda *a, **k: asked.append(1) or str(out)
+    )
+    _app()
+    window = MainWindow()
+    window.show()
+    _open(window, archive)
+    monkeypatch.setattr(window, "_can_edit", lambda: False)
+    window._select_path("clip.mp4")
+    video = _shown_video(window)
+    video._zx_grab()
+    _wait_for(lambda: len(list(out.iterdir())) == 2)
+    video._zx_grab()
+    _wait_for(lambda: len(list(out.iterdir())) == 3)
+    assert asked == [1]
+    assert sorted(p.name for p in out.iterdir()) == [
+        "clip_framegrab_1.png",
+        "clip_framegrab_2.png",
+        "clip_framegrab_3.png",
+    ]
+    assert (out / "clip_framegrab_1.png").read_bytes() == b"keep me"
+    assert (out / "clip_framegrab_2.png").read_bytes().startswith(b"\x89PNG")
+    assert not window._backend.has_unsaved_changes
+    window.close()
+
+
+def test_the_toolbar_follows_the_selection_and_the_panels(tmp_path) -> None:  # noqa: ANN001
+    # Extract says what it extracts; the sidebar and preview toggle; the
+    # tile slider picks the thumbnail size; the archive becomes recent.
+    import zipfile
+
+    from PySide6.QtCore import QItemSelectionModel
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "Toolbar.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        for name in ("a.txt", "b.txt", "c.txt"):
+            z.writestr(name, name)
+    app = _app()
+    window = MainWindow()
+    window.resize(1400, 800)
+    window.show()
+    _open(window, archive)
+    assert window._extract_button.text() == "Extract all"
+    flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+    window._selection.select(window._proxy.index(0, 0), flags)
+    app.processEvents()
+    assert window._extract_button.text() == "Extract"
+    window._selection.select(window._proxy.index(1, 0), flags)
+    app.processEvents()
+    assert window._extract_button.text() == "Extract 2 items"
+
+    window.toggle_sidebar()
+    window.toggle_preview()
+    assert not window._sidebar.isVisible() and not window._preview_panel.isVisible()
+    window.toggle_sidebar()
+    window.toggle_preview()
+    assert window._sidebar.isVisible() and window._preview_panel.isVisible()
+
+    window._switch_view(2)
+    window._tile_slider.setValue(window._tile_slider.minimum())
+    before = window._grid.itemDelegate().sizeHint(None, None).height()
+    window._tile_slider.setValue(window._tile_slider.maximum())
+    assert window._grid.itemDelegate().sizeHint(None, None).height() > before
+    assert window._settings.tile_size == window._tile_slider.maximum()
+    window._switch_view(3)  # the old "large thumbnails": the same view
+    assert window._views.currentIndex() == 2
+    assert window._view_group.checkedId() == 2
+    window._switch_view(0)
+    assert not window._tile_size.isVisible()
+
+    assert str(archive) in window._settings.recent_archives
+    window.close_archive()
+    app.processEvents()
+    assert window._recent_list.count() >= 1  # listed again once closed
+    assert window._panel_pages.currentWidget() is window._start_page
+    window.close()
+
+
+def test_save_is_the_primary_button_while_there_are_unsaved_changes(tmp_path) -> None:  # noqa: ANN001
+    import zipfile
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "Edit.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a.txt", "a")
+    extra = tmp_path / "b.txt"
+    extra.write_text("b")
+    app = _app()
+    window = MainWindow()
+    window.resize(1400, 800)
+    window.show()
+    _open(window, archive)
+    assert window._extract_button.objectName() == "toolbarPrimary"
+    window._add_paths([extra])
+    app.processEvents()
+    assert window._save_button.isVisible()
+    assert window._save_button.objectName() == "toolbarPrimary"
+    assert window._extract_button.objectName() == "toolbarButton"
+    window._backend.discard_changes()
+    window._update_dirty_state()
+    assert window._extract_button.objectName() == "toolbarPrimary"
+    window.close()
+
+
+def test_document_thumbnails_use_prepared_named_fonts() -> None:
+    # Made on worker threads: never the system UI font (macOS crashed on it).
+    from archy.services import doc_thumbs
+
+    _app()
+    doc_thumbs.prepare_fonts()
+    assert doc_thumbs._font("mono").family() == "JetBrains Mono"
+    assert doc_thumbs._font("page").families()[0] == "Helvetica Neue"
+    image = doc_thumbs.text_thumbnail(b"line one\nline two\n", "notes.txt")
+    assert not image.isNull()
+
+
+def test_a_narrow_window_folds_the_toolbar(tmp_path) -> None:  # noqa: ANN001
+    import zipfile
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "A rather long archive name.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a.txt", "a")
+    app = _app()
+    window = MainWindow()
+    assert not window._view_switch.isVisibleTo(window)  # the start page: no views yet
+    window.resize(1400, 800)
+    window.show()
+    _open(window, archive)
+    assert window._search_box.isVisible() and not window._search_button.isVisible()
+    for width in (1200, 1000, 900, 800, 700):  # dragged narrower, step by step
+        window.resize(width, 600)
+        for _ in range(3):
+            app.processEvents()
+    assert window.width() <= 720  # no longer held at about 980 by the toolbar
+    assert window._search_button.isVisible() and not window._search_box.isVisible()
+    window._focus_search("folder")
+    assert window._search_box.isVisible()
+    assert window._crumb_root[0].text()  # the archive's name, shortened, stays
+    window.close()
+
+
+def test_all_details_unfold_under_the_preview(tmp_path) -> None:  # noqa: ANN001
+    import zipfile
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "Details.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("notes/readme.txt", "one\ntwo\n")
+    app = _app()
+    window = MainWindow()
+    window.resize(1400, 800)
+    window.show()
+    _open(window, archive)
+    assert not window._info_button.isVisible()  # nothing selected: the folder
+    assert window._preview_title.full_text() == "Details.zip"
+    window._enter_folder(window._nav[-1].children["notes"])
+    window._select_path("notes/readme.txt")
+    for _ in range(5):
+        app.processEvents()
+    assert window._info_button.isVisible()
+    window._info_button.setChecked(True)
+    app.processEvents()
+    labels = [
+        window._details_grid.itemAtPosition(row, 0).widget().text()
+        for row in range(window._details_grid.rowCount())
+        if window._details_grid.itemAtPosition(row, 0) is not None
+    ]
+    assert "Size" in labels and "Path" in labels
+    assert window._settings.details_open
+    window._info_button.setChecked(False)
+    window.close()
+
+
+def test_space_opens_quick_look_and_the_arrows_step(tmp_path) -> None:  # noqa: ANN001
+    import zipfile
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "Look.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a.png", _png("#336699"))
+        z.writestr("b.png", _png("#993366"))
+    app = _app()
+    window = MainWindow()
+    window.resize(1400, 800)
+    window.show()
+    _open(window, archive)
+    window._switch_view(0)
+    window._select_path("a.png")
+    for _ in range(5):
+        app.processEvents()
+
+    def press(widget, key) -> None:  # noqa: ANN001
+        # Through the window system, so shortcuts see it as a real key press.
+        widget.activateWindow()
+        QTest.keyClick(widget, key)
+        for _ in range(5):
+            app.processEvents()
+
+    press(window._table, Qt.Key.Key_Space)
+    look = window._ql
+    assert look is not None and look.isVisible()
+    assert look.title.full_text() == "a.png"
+    assert hasattr(look.content, "_zx_image_view")  # made again, large
+    assert not hasattr(window._shown_preview(), "_zx_image_view")  # the column: a note
+    press(look, Qt.Key.Key_Right)
+    assert look.title.full_text() == "b.png"
+    press(look, Qt.Key.Key_Space)
+    assert window._ql is None
+    assert hasattr(window._shown_preview(), "_zx_image_view")  # back in the column
+    window.close()
+
+
+def _tour_zip(tmp_path):  # noqa: ANN001, ANN202
+    import zipfile
+
+    archive = tmp_path / "tour.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr("Fotos/zomer/strand.jpg", b"x")
+        out.writestr("Fotos/zomer/notes.txt", b"strand en zee")
+        out.writestr("Fotos/winter/sneeuw.jpg", b"x")
+        out.writestr("Muziek/liedje.mp3", b"x")
+        out.writestr("strand_kaart.pdf", b"%PDF-1.4")
+    return archive
+
+
+def test_search_in_this_folder_and_below_and_show_in_folder(tmp_path) -> None:  # noqa: ANN001
+    from archy.ui import theme
+    from archy.ui.main_window import MainWindow
+
+    app = _app()
+    theme.apply(app)
+    window = MainWindow()
+    window.show()
+    _open(window, _tour_zip(tmp_path))
+    window._enter_folder(window._nav[0].children["Fotos"])
+    window._focus_search("subtree")
+    # "Fotos" is the folder itself: it must not make every file below it a hit.
+    window._run_archive_search("fotos")
+    assert window._searching
+    assert window._model.rowCount() == 0
+    window._run_archive_search("strand")
+    paths = sorted(window._model.node_for_row(r).path for r in range(window._model.rowCount()))
+    assert paths == ["Fotos/zomer/strand.jpg"]  # not the PDF in the root
+    window._focus_search("archive")
+    window._run_archive_search("strand")
+    assert window._model.rowCount() == 2
+
+    # Show in folder: the result's folder opens with the file selected.
+    node = next(
+        window._model.node_for_row(r)
+        for r in range(window._model.rowCount())
+        if window._model.node_for_row(r).name == "strand.jpg"
+    )
+    window._reveal_node(node, enter=False)
+    assert not window._searching
+    assert window._nav[-1].path.rstrip("/") == "Fotos/zomer"
+    assert [n.name for n in window._selected_nodes()] == ["strand.jpg"]
+    window.close()
+
+
+def test_music_category_and_recent_removal(tmp_path) -> None:  # noqa: ANN001
+    from archy.ui import theme
+    from archy.ui.archive_model import category_of, icon_of
+    from archy.ui.main_window import MainWindow
+
+    app = _app()
+    theme.apply(app)
+    window = MainWindow()
+    window.show()
+    archive = _tour_zip(tmp_path)
+    _open(window, archive)
+    song = window._nav[0].children["Muziek"].children["liedje.mp3"]
+    assert category_of(song) == "audio"
+    assert icon_of(song) == "music"
+    assert "audio" in window._cat_buttons
+
+    other = tmp_path / "other.zip"
+    other.write_bytes(archive.read_bytes())
+    window._settings.set("recent/paths", "[]")
+    window._settings.add_recent(str(archive))
+    window._settings.add_recent(str(other))
+    window._forget_recent(other)
+    assert window._settings.recent_archives == [str(archive)]
+    window._settings.add_recent(str(other))
+    window._forget_recent(None)
+    assert window._settings.recent_archives == []
+    window.close()
+
+
+def test_menus_lock_label_and_shortcut_overview(tmp_path) -> None:  # noqa: ANN001
+    from archy.ui import shortcuts_dialog, theme
+    from archy.ui.main_window import MainWindow
+    from archy.ui.main_window.locking import LOCKED
+
+    app = _app()
+    theme.apply(app)
+    window = MainWindow()
+    window.show()
+    _open(window, _tour_zip(tmp_path))
+    window._lock_state = lambda: (LOCKED, "Read-only", "A long\n\nexplanation")
+    window._lock_button.show()
+    window._fill_more_menu()
+    texts = [a.text() for a in window._more_menu.actions() if not a.isSeparator()]
+    # The lock gets a short label, never the tooltip's rich text.
+    assert not any("<" in text for text in texts)
+    assert any(text.startswith("Unlock") for text in texts)
+    assert window._shortcuts_action in window._more_menu.actions()
+
+    sections = window._shortcut_sections()
+    assert len(sections) == 4
+    rows = [row for _title, part in sections for row in part]
+    assert all(label and keys for label, keys in rows)
+    body = shortcuts_dialog.build(sections)
+    assert body.findChildren(type(body))  # builds without raising
+    window.close()
+
+
+def test_hover_is_quiet_while_a_view_scrolls() -> None:
+    import time
+
+    from PySide6.QtGui import QStandardItem, QStandardItemModel
+    from PySide6.QtWidgets import QListView
+
+    from archy.ui.quiet_hover import quiet_hover, scrolling
+
+    app = _app()
+    model = QStandardItemModel()
+    for i in range(300):
+        model.appendRow(QStandardItem(f"item {i}"))
+    view = QListView()
+    view.setModel(model)
+    view.resize(200, 200)
+    quiet_hover(view)
+    view.show()
+    app.processEvents()
+    assert not scrolling(view)
+    view.verticalScrollBar().setValue(200)
+    assert scrolling(view)
+    deadline = time.monotonic() + 2
+    while scrolling(view) and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert not scrolling(view)
+    view.close()
+
+
+def test_in_memory_video_reads_a_buffer_qt_made_and_lets_it_go_after_the_player() -> None:
+    # The player's threads read the video's bytes; a Python QBuffer would make
+    # each read wait for the GIL (stalls, deadlocks). The buffer Qt made lives
+    # until the player itself is gone, never shorter.
+    import io
+    import time
+
+    av = pytest.importorskip("av")
+    import shiboken6
+    from PySide6.QtCore import QEvent
+
+    from archy.services import providers
+
+    app = _app()
+    video = io.BytesIO()
+    with av.open(video, "w", format="mp4") as out:
+        stream = out.add_stream("mpeg4", rate=25)
+        stream.width, stream.height, stream.pix_fmt = 64, 48, "yuv420p"
+        for _ in range(5):
+            frame = av.VideoFrame(64, 48, "rgb24")
+            for packet in stream.encode(frame.reformat(format="yuv420p")):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+    widget = providers.build_preview_widget("clip.mp4", video.getvalue())
+    player = widget._video_player
+    device = player.sourceDevice()
+    assert device is not None
+    assert not shiboken6.Shiboken.createdByPython(device)
+    key = id(player)
+    assert key in providers._HELD_FOR_PLAYERS
+    widget._zx_cleanup()
+    widget.deleteLater()
+    deadline = time.monotonic() + 10
+    while key in providers._HELD_FOR_PLAYERS and time.monotonic() < deadline:
+        app.processEvents()
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)  # deleteLater
+        time.sleep(0.01)
+    assert key not in providers._HELD_FOR_PLAYERS
+
+
+def test_maximized_window_has_square_corners_and_the_right_max_icon() -> None:
+    # Windows and Linux draw their own rounded window; maximized it fills the
+    # screen and gets square corners, the close button's red too (its rounded
+    # corner left a dark notch). The maximize button follows however the
+    # window was maximized.
+    import sys
+    import time
+
+    if sys.platform == "darwin":
+        pytest.skip("macOS draws its own window")
+    from archy.ui import theme
+    from archy.ui.main_window import MainWindow
+
+    app = _app()
+    theme.apply(app)
+    window = MainWindow()
+    window.resize(900, 500)
+    window.show()
+
+    def pump() -> None:
+        end = time.monotonic() + 0.3
+        while time.monotonic() < end:
+            app.processEvents()
+            time.sleep(0.01)
+
+    pump()
+    assert not window._close_button.property("square")
+    assert window._max_button.toolTip() == "Maximize"
+    window.showMaximized()
+    pump()
+    assert window._close_button.property("square")
+    assert window.findChild(type(window._preview_panel), "previewPanel").property("square")
+    assert window._max_button.toolTip() == "Restore"
+    window.showNormal()
+    pump()
+    assert not window._close_button.property("square")
+    assert window._max_button.toolTip() == "Maximize"
+    window.close()
+
+
+def test_windows_frame_helper_is_a_no_op_elsewhere() -> None:
+    import sys
+
+    from archy.ui import win_frame
+
+    if sys.platform == "win32":
+        pytest.skip("on Windows it talks to the window manager")
+    assert win_frame.round_and_shadow(1234) is False

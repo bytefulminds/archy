@@ -20,5 +20,5 @@ def test_every_listed_license_file_exists_and_the_notices_include_them() -> None
     assert f"Archy {archy.__version__}" in text
     assert "GNU LESSER GENERAL PUBLIC LICENSE" in text  # Qt, py7zr
     assert "SIL OPEN FONT LICENSE" in text  # the fonts
-    assert "Copyright 2016 The Inter Project Authors" in text
+    assert "The JetBrains Mono Project Authors" in text
     assert "MIT License" in text  # Archy itself
