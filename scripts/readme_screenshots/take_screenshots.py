@@ -1,17 +1,17 @@
 """Regenerate the screenshots in docs/screenshots/ for the README.
 
 Builds the synthetic demo archive, opens it in Archy offscreen at 2x scale and
-grabs the showcase in the README: browsing, previews (video, code, Markdown,
-CSV, HTML, Word, PowerPoint, Excel), document thumbnails, sorting on a
-timestamp in the name, find and search, the extraction window, the unlock
-dialog and the settings. Run it after UI changes:
+grabs the showcase in the README, in the light appearance: browsing, previews
+(video, code, Markdown, CSV, HTML, Word, PowerPoint, Excel), document
+thumbnails, sorting on a timestamp in the name, find and search, Quick Look,
+the extraction sheet, the unlock dialog and the settings; and the browsing shot
+once more in dark. Run it after UI changes:
 
     pip install -e ".[dev]" numpy
     python scripts/readme_screenshots/take_screenshots.py
     ARCHY_SCREENSHOT_LANG=nl python scripts/readme_screenshots/take_screenshots.py
 
-The extraction window is filled with illustrative numbers (a 48 GB backup), so
-it does not need a real long-running extraction.
+The extraction sheet shows an illustrative destination folder.
 """
 
 from __future__ import annotations
@@ -57,12 +57,11 @@ from make_demo_archive import build  # noqa: E402
 import archy.ui.soft_dialog as soft_dialog  # noqa: E402
 from archy import i18n  # noqa: E402
 from archy.ui import theme  # noqa: E402
-from archy.ui.extract_dialog import ExtractProgressDialog  # noqa: E402
 from archy.ui.main_window import MainWindow  # noqa: E402
 
 # The README is English; ARCHY_SCREENSHOT_LANG=nl renders the Dutch UI instead.
 i18n.set_language(os.environ.get("ARCHY_SCREENSHOT_LANG", "en"))
-theme.apply(app)
+theme.apply(app, "light")  # the README shows the light look (and one dark shot)
 
 
 def pump(seconds: float) -> None:
@@ -73,14 +72,27 @@ def pump(seconds: float) -> None:
         time.sleep(0.01)
 
 
-def save(widget, name: str, width: int | None = None, paint=None, region=None, aspect=None) -> None:  # noqa: ANN001, E501
+def save(  # noqa: ANN201
+    widget,  # noqa: ANN001
+    name: str,
+    width: int | None = None,
+    paint=None,  # noqa: ANN001
+    region=None,  # noqa: ANN001
+    aspect=None,  # noqa: ANN001
+) -> None:
     """Grab ``widget``; ``region`` (widgets inside it) crops the shot to the
     area they cover, so a README tile shows the part that matters, readable;
     ``aspect`` caps its height (as a share of its width), cutting the empty
-    bottom of a short file."""
+    bottom of a short file"""
     from PySide6.QtCore import QPoint, QRect
 
     pump(0.3)
+    # Wait for the thumbnail pass so the status strip reads "Ready".
+    deadline = time.time() + 15
+    while getattr(widget, "_thumb_state", (0, 0)) != (0, 0) and time.time() < deadline:
+        pump(0.1)
+    if getattr(widget, "_thumb_state", (0, 0)) != (0, 0):
+        print("thumbnails still loading for", name, widget._thumb_state)
     raw = Path(tempfile.mkdtemp()) / "shot.png"
     shot = widget.grab()
     if paint is not None:
@@ -139,6 +151,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     archive = build(Path(_home) / "demo.7z")
     window = MainWindow()
+    window._settings.set("theme/appearance", "light")
     window.resize(1440, 900)
     window.show()
     window.open_archive(archive)
@@ -272,24 +285,29 @@ def main() -> None:
     window._search.clear()
     pump(0.5)
 
-    total = 48 * 1024**3
-    dialog = ExtractProgressDialog(window, "backup_2026.7z", "/Users/demo/Restore", 101_648, total)
-    dialog.show()
-    start = int(total * 0.37)
-    for step in range(8):
-        name = "Foto's/2024/Portfolio/RAW/IMG_4821.CR3"
-        dialog.update_progress(start + step * 60 * 1024**2, total, name, 37_512 + step * 9)
-        pump(0.25)
+    # Quick Look: Space shows the selected photo large over the window.
+    view(2)
+    go("Foto's", "2026-06 Dolomieten")
+    pump(3)
+    window._select_path("Foto's/2026-06 Dolomieten/meer_bij_zonsopgang.jpg")
+    pump(2)
+    window.open_quick_look()
+    pump(2)
+    save(window, "quick-look.png", 1600)
+    window.close_quick_look()
+    pump(1)
 
-    class _Elapsed:  # pretend the extraction has been running for a while
-        def elapsed(self) -> int:
-            return 79_000
-
-    dialog._elapsed = _Elapsed()
-    dialog._refresh_numbers()
-    save(dialog, "extract-dialog.png")
-    dialog._finished = True
-    dialog.close()
+    # The extraction sheet: what, where to, and whether to show it when done.
+    window._selection.clearSelection()
+    pump(0.3)
+    window.extract_all()
+    pump(0.5)
+    sheet = window._extract_sheet
+    sheet.set_dest("/Users/demo/Restore")
+    pump(0.3)
+    save(window, "extract-sheet.png", 1600, region=panels)
+    window._close_extract_sheet()
+    pump(0.3)
 
     def grab_settings(dlg) -> int:  # noqa: ANN001 - replaces SoftDialog.exec
         dlg.show()
@@ -329,6 +347,17 @@ def main() -> None:
         window._confirm_unlock(_Profile(), 212 * 1024**3)
     finally:
         soft_dialog.SoftDialog.exec = original
+
+    # The same folder in the dark appearance.
+    window._archive_label = archive.name
+    window._settings.set("theme/appearance", "dark")
+    window._apply_appearance()
+    view(2)
+    go("Foto's", "2026-06 Dolomieten")
+    pump(3)
+    window._select_path("Foto's/2026-06 Dolomieten/zonsondergang_tre_cime.jpg")
+    pump(3)
+    save(window, "browse-thumbnails-dark.png", 1920)
     window.close()
 
     # The README shows these side by side: give each pair the same shape, so
@@ -337,7 +366,8 @@ def main() -> None:
         ("preview-word.png", "preview-powerpoint.png"),
         ("preview-excel.png", "preview-csv.png"),
         ("browse-documents.png", "sort-timestamp.png"),
-        ("find-in-file.png", "extract-dialog.png"),
+        ("find-in-file.png", "extract-sheet.png"),
+        ("browse-thumbnails-dark.png", "quick-look.png"),
         ("unlock-dialog.png", "settings-temp-files.png"),
     ):
         match_shapes(*pair)

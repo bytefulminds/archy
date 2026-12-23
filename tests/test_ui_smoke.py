@@ -208,6 +208,16 @@ def test_thumbnail_view_loads_whole_zip_folder(tmp_path) -> None:
             break
         time.sleep(0.01)
     assert all(p in window._thumbs._cache for p in paths)
+    # Back in this folder later: everything is cached, so there is no work and
+    # the status strip must not keep "Loading thumbnails 0 / n" up.
+    window._thumbs.clear()
+    window._thumbs.set_folder(window._display_folder_files())
+    settle = time.monotonic() + 0.6  # past the progress throttle
+    while time.monotonic() < settle:
+        app.processEvents()
+        time.sleep(0.01)
+    assert window._thumbs._last_progress == (0, 0)
+    assert window._thumb_state == (0, 0)
     window.close()
 
 

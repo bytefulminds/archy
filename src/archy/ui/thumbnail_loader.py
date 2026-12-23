@@ -450,7 +450,13 @@ class ThumbnailLoader(QObject):
         self._pump_from = 0
         if self._background_enabled():
             limit = max(1, self._cache_budget // _THUMB_BYTES_ESTIMATE)
-            self._goal |= {e.path for e in self._folder[:limit] if self._in_background(e)}
+            # Already in the cache (a folder seen before) is not work: counted,
+            # it would keep "Loading thumbnails 0 / 1" up for good.
+            self._goal |= {
+                e.path
+                for e in self._folder[:limit]
+                if self._in_background(e) and e.path not in self._cache
+            }
         self._pump()
         self._emit_progress()
 

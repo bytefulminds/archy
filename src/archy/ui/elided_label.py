@@ -50,5 +50,16 @@ class ElidedLabel(QLabel):
         metrics = self.fontMetrics()
         width = max(self.width(), 20)
         shown = metrics.elidedText(self._full, self._mode, width)
+        if shown != self._full:
+            shown = _tidy(shown)
         super().setText(shown)
         self.setToolTip(self._full if shown != self._full else "")
+
+
+def _tidy(shown: str) -> str:
+    """Drop dots and spaces right before or after the ellipsis Qt put in, so a
+    text like "Loading... 3 / 9" never reads "Loading......" when cut."""
+    head, mark, tail = shown.partition("\u2026")
+    if not mark:
+        return shown
+    return head.rstrip(". ") + mark + tail.lstrip(". ")

@@ -81,6 +81,9 @@ next release.
 
 ### Fixed
 
+- Going back to a folder whose thumbnails were already made could leave
+  "Loading thumbnails 0 / 1" in the status bar for good.
+- A shortened text in the status bar no longer reads "Loading......".
 - The number of items and the size of the archive now follow files you add,
   delete or rename, and while searching the counts are those of the results.
 - Renaming a folder in a zip or 7z left the old folder in the archive (with
