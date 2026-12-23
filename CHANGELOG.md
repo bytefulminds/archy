@@ -81,6 +81,9 @@ next release.
 
 ### Fixed
 
+- Archy could freeze while browsing, now and then: when a photo was opened in
+  the preview at the same moment as a thumbnail was made. Fixed for images and
+  PDFs.
 - Going back to a folder whose thumbnails were already made could leave
   "Loading thumbnails 0 / 1" in the status bar for good.
 - A shortened text in the status bar no longer reads "Loading......".

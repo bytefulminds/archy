@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, QSize, Qt
+from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import (
     QAbstractTextDocumentLayout,
     QColor,
@@ -246,11 +246,11 @@ def pdf_thumbnail(data: bytes) -> QImage:
     (damaged, or locked with a password)."""
     from PySide6.QtPdf import QPdfDocument
 
-    buffer = QBuffer()
-    buffer.setData(QByteArray(data))
-    buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+    from archy.services.image_decode import MemoryDevice
+
+    memory = MemoryDevice(data)  # not a Python QBuffer: see MemoryDevice
     document = QPdfDocument()
-    document.load(buffer)
+    document.load(memory.device)
     try:
         if document.status() != QPdfDocument.Status.Ready or document.pageCount() < 1:
             return QImage()
@@ -261,7 +261,7 @@ def pdf_thumbnail(data: bytes) -> QImage:
         rendered = document.render(0, QSize(WIDTH, height))
     finally:
         document.close()
-        buffer.close()
+        memory.device.close()
     if rendered.isNull():
         return QImage()
     # PDF pages are usually transparent where nothing is drawn: put them on white.

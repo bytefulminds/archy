@@ -3,7 +3,7 @@ from __future__ import annotations
 import io
 import struct
 
-from PySide6.QtCore import QBuffer, QByteArray, QSize, Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QImage, QImageIOHandler, QImageReader, QTransform
 
 # Camera RAW files and Photoshop documents, shown without a RAW converter or
@@ -179,15 +179,16 @@ def decode_raw(data: bytes, box: QSize | None = None) -> QImage:
 def _decode_jpeg_at(
     data: bytes, offset: int, width: int, height: int, box: QSize | None, orientation: int
 ) -> QImage:
-    buffer = QBuffer()
-    buffer.setData(QByteArray(data[offset:]))
-    buffer.open(QBuffer.OpenModeFlag.ReadOnly)
-    reader = QImageReader(buffer, b"jpeg")
+    from archy.services.image_decode import MemoryDevice
+
+    memory = MemoryDevice(data[offset:])  # not a Python QBuffer: see MemoryDevice
+    reader = QImageReader(memory.device, b"jpeg")
     reader.setAutoTransform(True)
     if box is not None and (width > box.width() or height > box.height()):
         reader.setScaledSize(QSize(width, height).scaled(box, Qt.AspectRatioMode.KeepAspectRatio))
     has_own = reader.transformation() != QImageIOHandler.Transformation.TransformationNone
     image = reader.read()
+    del reader  # before the device it reads from
     if image.isNull() or has_own or orientation == 1:
         return image
     return _orient(image, orientation)

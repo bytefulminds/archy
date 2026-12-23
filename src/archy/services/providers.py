@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from archy.i18n import tr
 from archy.services import file_details
-from archy.services.image_decode import decode_image
+from archy.services.image_decode import MemoryDevice, decode_image
 from archy.services.preview import PreviewKind, kind_for_name
 from archy.services.text_decode import decode_text, looks_binary
 from archy.ui import theme
@@ -430,7 +430,6 @@ def _build_image(name: str, data: bytes) -> QWidget:
 
 def _build_pdf(name: str, source: bytes | Path | QIODevice) -> QWidget:
     try:
-        from PySide6.QtCore import QBuffer, QByteArray
         from PySide6.QtPdf import QPdfDocument
         from PySide6.QtPdfWidgets import QPdfView
     except Exception:  # noqa: BLE001 - QtPdf may be absent on some builds
@@ -452,13 +451,12 @@ def _build_pdf(name: str, source: bytes | Path | QIODevice) -> QWidget:
         # Feed the bytes to QPdfDocument through an in-memory QBuffer - no temp
         # file. The document reads on demand, so the buffer (and its backing
         # bytes) must stay alive as long as the view: keep them on the container.
-        byte_array = QByteArray(bytes(source))
-        buffer = QBuffer(container)
-        buffer.setData(byte_array)
-        buffer.open(QBuffer.OpenModeFlag.ReadOnly)
-        document.load(buffer)
-        container._pdf_bytes = byte_array  # type: ignore[attr-defined]
-        container._pdf_buffer = buffer  # type: ignore[attr-defined]
+        # A buffer Qt made, not a Python QBuffer (see MemoryDevice): the PDF
+        # library holds a global lock while it reads, and a Python device
+        # would then wait for the GIL.
+        memory = MemoryDevice(bytes(source))
+        document.load(memory.device)
+        container._pdf_buffer = memory  # type: ignore[attr-defined]
     else:
         document.load(str(source))
 
