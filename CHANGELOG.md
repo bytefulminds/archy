@@ -10,6 +10,8 @@ next release.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
 ### Added
 
 - **Videos at 100%.** Click a video (or the magnifier under it) to see it at
@@ -40,6 +42,9 @@ next release.
   Keyboard shortcuts* and *Help > Keyboard shortcuts*.
 - **Tidy the recent archives:** right-click one to remove it from the list, or
   clear the whole list.
+- **Back and forward with a swipe:** a three-finger swipe on the trackpad, and
+  mice whose software sends a swipe for their side buttons (Logitech Options+
+  on macOS, for one).
 - **Colours for CSS.** Stylesheets (.css, .scss, .less) get syntax colours:
   selectors, properties, values, numbers and colours, at-rules and comments.
 
@@ -87,34 +92,25 @@ next release.
   them or filter on videos.
 - The mouse's back and forward buttons work anywhere in the window (the
   preview, the sidebar, the path), also when pressed twice quickly.
+- Windows: the window's rounded corners, border and shadow are drawn by Windows
+  itself, as for its own windows (rounded on Windows 11, square on Windows 10).
+- On macOS, *Settings* is in the File menu too (and still under *Archy*).
 
 ### Fixed
 
-- Windows: after a video had played, the window buttons showed a second, ghost
-  set behind them. Windows now also draws the window's rounded corners, border
-  and shadow itself, as for its own windows (rounded on Windows 11, square on
-  Windows 10).
-- Linux: a maximized window has square corners. On Windows and Linux the
-  maximize button shows the right icon however the window was maximized
-  (double click, Win+Up, snapping).
-- Back and forward with a mouse whose software sends a swipe for its side
-  buttons (Logitech Options+ on macOS, for one), and with a three-finger swipe
-  on the trackpad.
-- The toolbar's ⋯ menu showed the lock's whole explanation as one very wide
-  line for an encrypted archive; it now says *Unlock for editing...* or *Lock
-  again*.
-- Hover highlights no longer flash over the files while a list scrolls; the
-  file under the pointer lights up once the scrolling stops.
-- On macOS, *Settings* is in the File menu too (and still under *Archy*).
-- The ⋯ menu in the toolbar has an icon of its own (dots in a circle), no
-  longer the same as *Other* in the sidebar.
 - Archy could freeze while browsing, now and then: when a photo was opened in
   the preview at the same moment as a thumbnail was made. Fixed for images and
   PDFs, and a video played from memory no longer has to wait for Archy's other
   work (thumbnails, reading a folder) to get its next piece, so it stalls less.
+- Windows: after a video had played, the window buttons showed a second, ghost
+  set behind them.
+- The maximize button shows the right icon however the window was maximized
+  (double click, Win+Up, snapping), on Windows and Linux; on Linux a maximized
+  window has square corners.
+- Hover highlights no longer flash over the files while a list scrolls; the
+  file under the pointer lights up once the scrolling stops.
 - Going back to a folder whose thumbnails were already made could leave
   "Loading thumbnails 0 / 1" in the status bar for good.
-- A shortened text in the status bar no longer reads "Loading......".
 - The number of items and the size of the archive now follow files you add,
   delete or rename, and while searching the counts are those of the results.
 - Renaming a folder in a zip or 7z left the old folder in the archive (with
@@ -440,7 +436,8 @@ The first public version: the state of Archy when the repository was created.
 - Opens archives from the command line, "Open with" (Windows, Linux) and the
   Dock (macOS).
 
-[Unreleased]: https://gitlab.com/bytefulminds/archy/-/compare/v0.3.0...main
+[Unreleased]: https://gitlab.com/bytefulminds/archy/-/compare/v0.4.0...main
+[0.4.0]: https://gitlab.com/bytefulminds/archy/-/compare/v0.3.0...v0.4.0
 [0.3.0]: https://gitlab.com/bytefulminds/archy/-/compare/v0.2.1...v0.3.0
 [0.2.1]: https://gitlab.com/bytefulminds/archy/-/compare/v0.2.0...v0.2.1
 [0.2.0]: https://gitlab.com/bytefulminds/archy/-/compare/v0.1.0...v0.2.0
