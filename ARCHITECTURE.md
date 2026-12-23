@@ -224,6 +224,9 @@ third-party components with their licenses, and the notices text built from
 - `image_view.py` - the zoom/pan image viewer.
 - `settings.py` (`Settings`, a typed `QSettings` wrapper) and
   `settings_dialog.py` (the settings screen).
+- `busy_cursor.py` - the wait cursor for short synchronous work (none on macOS:
+  Qt's picture-based wait cursor crashed there, and Mac apps leave that to the
+  system).
 - `widgets.py` - reusable custom controls (`SoftComboBox`, `SoftToggle`, and
   `IconLabel`, an icon label that re-tints with the appearance).
 - `soft_dialog.py` - the frameless themed dialog base + confirm/prompt/message

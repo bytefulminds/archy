@@ -4,10 +4,6 @@ from pathlib import Path
 
 from PySide6.QtCore import (
     QItemSelectionModel,
-    Qt,
-)
-from PySide6.QtGui import (
-    QGuiApplication,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -18,7 +14,7 @@ from archy.core import ArchiveError
 from archy.core.tree import build_tree
 from archy.i18n import tr
 from archy.services.formatting import format_size
-from archy.ui import soft_dialog
+from archy.ui import busy_cursor, soft_dialog
 
 
 class EditingMixin:
@@ -198,16 +194,16 @@ class EditingMixin:
             return
 
         added = 0
-        QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        busy_cursor.start()
         try:
             for source, arc in final:
                 self._backend.add(str(source), arc)
                 added += 1
         except (ArchiveError, OSError) as exc:
-            QGuiApplication.restoreOverrideCursor()
+            busy_cursor.stop()
             soft_dialog.message(self, tr("edit.add_failed"), str(exc))
             return
-        QGuiApplication.restoreOverrideCursor()
+        busy_cursor.stop()
         if added:
             self._reload_preserving_location(None)
             self._update_dirty_state()

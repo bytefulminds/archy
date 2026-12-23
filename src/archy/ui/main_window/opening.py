@@ -2,19 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import (
-    Qt,
-)
-from PySide6.QtGui import (
-    QGuiApplication,
-)
-
 from archy.core import ArchiveError, EncryptedArchiveError, backend_for
 from archy.core.backend import ArchiveBackend
 from archy.core.tree import TreeNode, build_tree
 from archy.i18n import tr
 from archy.services.formatting import format_size
-from archy.ui import soft_dialog
+from archy.ui import busy_cursor, soft_dialog
 from archy.ui.main_window.constants import (
     open_filter,
 )
@@ -161,13 +154,13 @@ class OpeningMixin:
         """
         assert self._backend is not None and node.entry is not None
         while True:
-            QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            busy_cursor.start()
             try:
                 data = self._backend.read_bytes(node.entry, max_bytes=max_bytes)
-                QGuiApplication.restoreOverrideCursor()
+                busy_cursor.stop()
                 return data
             except EncryptedArchiveError:
-                QGuiApplication.restoreOverrideCursor()
+                busy_cursor.stop()
                 pw = self._prompt_password(tr("password.prompt", name=node.name))
                 if pw is None:
                     self._show_placeholder(tr("preview.encrypted_no_password", name=node.name))
@@ -176,7 +169,7 @@ class OpeningMixin:
                 self._archive_encrypted = True
                 self._update_lock()
             except ArchiveError as exc:
-                QGuiApplication.restoreOverrideCursor()
+                busy_cursor.stop()
                 self._show_placeholder(tr("preview.read_failed", name=node.name, error=exc))
                 return None
 

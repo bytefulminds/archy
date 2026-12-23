@@ -5,12 +5,11 @@ from html import escape as html_escape
 from pathlib import Path
 
 from PySide6.QtCore import QEventLoop, Qt
-from PySide6.QtGui import QGuiApplication
 
 from archy.core import ArchiveError, EncryptedArchiveError
 from archy.i18n import tr
 from archy.services.formatting import format_size
-from archy.ui import soft_dialog, theme
+from archy.ui import busy_cursor, soft_dialog, theme
 from archy.ui.extract_dialog import SaveProgressDialog
 
 # The edit lock. Archives Archy only reads show a lock next to their name, with
@@ -253,7 +252,7 @@ class LockMixin:
             self._edit_profile = None
             if not files:
                 return True
-            QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            busy_cursor.start()
             try:
                 backend.read_bytes(min(files, key=lambda e: e.size), cache=False)
                 return True
@@ -263,7 +262,7 @@ class LockMixin:
                 soft_dialog.message(self, tr("lock.read_failed_title"), str(exc))
                 return False
             finally:
-                QGuiApplication.restoreOverrideCursor()
+                busy_cursor.stop()
 
     def _after_lock_change(self) -> None:
         self._update_lock()
@@ -366,14 +365,14 @@ class LockMixin:
 
     def _save_now(self) -> None:
         """Synchronous save (zip: small archives are rebuilt in memory)."""
-        QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        busy_cursor.start()
         try:
             self._backend.save()
         except (ArchiveError, OSError) as exc:
-            QGuiApplication.restoreOverrideCursor()
+            busy_cursor.stop()
             soft_dialog.message(self, tr("save.failed_title"), str(exc))
             return
-        QGuiApplication.restoreOverrideCursor()
+        busy_cursor.stop()
         self._after_save()
 
     def _after_save(self) -> None:

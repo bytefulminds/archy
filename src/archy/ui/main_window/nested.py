@@ -2,9 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication
-
 from archy.core import memory
 from archy.core.backend import ArchiveBackend
 from archy.core.backends.nested_backend import NestedBackend, looks_nested
@@ -12,7 +9,7 @@ from archy.core.errors import ArchiveError, EncryptedArchiveError
 from archy.core.tree import TreeNode, build_tree
 from archy.i18n import tr
 from archy.services.formatting import format_size
-from archy.ui import soft_dialog
+from archy.ui import busy_cursor, soft_dialog
 
 
 @dataclass
@@ -94,7 +91,7 @@ class NestedMixin:
         """The entries of a nested archive, asking for its password when needed;
         None when it cannot be read (a message says why)."""
         while True:
-            QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            busy_cursor.start()
             error: Exception | None = None
             try:
                 return list(backend.list_entries())
@@ -103,7 +100,7 @@ class NestedMixin:
             except (ArchiveError, OSError) as exc:
                 error = exc
             finally:
-                QGuiApplication.restoreOverrideCursor()
+                busy_cursor.stop()
             if not isinstance(error, EncryptedArchiveError):
                 soft_dialog.message(self, tr("nested.title"), tr("nested.failed", error=error))
                 return None
