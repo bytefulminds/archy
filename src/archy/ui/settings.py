@@ -213,6 +213,10 @@ class Settings:
         paths = [path, *(p for p in self.recent_archives if p != path)]
         self.set("recent/paths", json.dumps(paths[: self._RECENT_MAX]))
 
+    def remove_recent(self, path: str) -> None:
+        paths = [p for p in self.recent_archives if p != path]
+        self.set("recent/paths", json.dumps(paths))
+
     def clear_recent(self) -> None:
         self.set("recent/paths", "[]")
 

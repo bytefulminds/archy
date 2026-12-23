@@ -292,6 +292,10 @@ class EditingMixin:
         self._update_edit_actions()
         node = self._node_at(index) if index.isValid() else None
         menu = QMenu(self)
+        if node is not None and self._searching and len(self._selected_nodes()) == 1:
+            # A search result: go to the folder it is in, with it selected.
+            menu.addAction(tr("menu.show_in_folder"), lambda: self._reveal_node(node, enter=False))
+            menu.addSeparator()
         if node is not None:
             if node.is_dir:
                 menu.addAction(tr("menu.open_folder"), lambda: self._enter_folder(node))

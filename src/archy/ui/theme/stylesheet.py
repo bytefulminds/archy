@@ -491,6 +491,10 @@ _TEMPLATE = """
     }}
     QLabel#aboutName {{ color: {TEXT_PRIMARY}; font-size: 20px; font-weight: 600; }}
     QLabel#settingsSection {{ color: {TEXT_SECONDARY}; font-size: 12px; font-weight: 600; }}
+    QLabel#shortcutKeys {{
+        color: {TEXT_PRIMARY}; background: {HOVER}; border-radius: 4px;
+        padding: 1px 6px; font-size: 12px;
+    }}
     QLabel#settingsField {{ color: {TEXT_SECONDARY}; font-size: 13px; }}
     QLabel#settingsHint {{ color: {TEXT_SECONDARY}; font-size: 11px; }}
     QFrame#settingsDivider {{ background: {SEP}; border: none; }}

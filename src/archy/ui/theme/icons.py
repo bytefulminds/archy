@@ -27,6 +27,9 @@ _ICON_SVG: dict[str, str] = {
     "video": '<rect class="ico" x="3" y="6" width="13" height="12" rx="2"/><path class="ico" d="M16.5 10l4-2.4v8.8l-4-2.4z"/>',  # noqa: E501
     "doc": '<path class="ico" d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path class="ico" d="M14 3.5V8h4"/><path class="ico" d="M8.5 13h7M8.5 16h5"/>',  # noqa: E501
     "dots": '<circle class="ico-fill" cx="6" cy="12" r="1.5"/><circle class="ico-fill" cx="12" cy="12" r="1.5"/><circle class="ico-fill" cx="18" cy="12" r="1.5"/>',  # noqa: E501
+    # "More actions" in the toolbar: the dots in a circle, like the Finder's
+    # action button (the plain dots stand for "Other" in the sidebar).
+    "dots_circle": '<circle class="ico" cx="12" cy="12" r="8.5"/><circle class="ico-fill" cx="8" cy="12" r="1.25"/><circle class="ico-fill" cx="12" cy="12" r="1.25"/><circle class="ico-fill" cx="16" cy="12" r="1.25"/>',  # noqa: E501
     "chev_right": '<path class="ico" d="M9 6l7 6-7 6"/>',
     "chev_left": '<path class="ico" d="M15 6l-7 6 7 6"/>',
     "chev_down": '<path class="ico" d="M6 9l6 6 6-6"/>',

@@ -11,6 +11,7 @@ from archy.services.formatting import format_size
 from archy.services.preview import PreviewKind, kind_for_name
 from archy.ui import theme
 from archy.ui.archive_model import NODE_ROLE, category_of, icon_of
+from archy.ui.quiet_hover import scrolling
 
 # The thumbnail tile, in the platform style (Finder, Photos, Explorer):
 #  - a square box with the picture fitted in it (whole, not cropped), a 4px
@@ -38,7 +39,7 @@ def _badge_color(cat: str) -> str:
     return {"video": theme.WARNING, "document": theme.ERROR}.get(cat, theme.TEXT_SECONDARY)
 
 
-_BADGE_CATS = ("video", "document", "other")
+_BADGE_CATS = ("video", "audio", "document", "other")
 
 
 class GridDelegate(QStyledItemDelegate):
@@ -129,7 +130,9 @@ class GridDelegate(QStyledItemDelegate):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = QRectF(option.rect).adjusted(3, 3, -3, -3)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver) and not scrolling(
+            self.parent()
+        )
         box = QRectF(rect.left(), rect.top(), rect.width(), rect.height() - self._label_h)
         if _WINDOWS and (selected or hovered):
             # Explorer: the whole tile is tinted, with a thin accent border.

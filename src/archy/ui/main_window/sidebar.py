@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QSizePolicy,
     QToolButton,
     QVBoxLayout,
@@ -242,6 +243,22 @@ class SidebarMixin:
             if shown >= _RECENT_SHOWN:
                 break
 
+    def _recent_menu(self, button: QToolButton, path: Path, pos) -> None:  # noqa: ANN001
+        """Right-click on a recent archive: take it off the list, or all."""
+        menu = QMenu(button)
+        menu.addAction(tr("recent.remove"), lambda: self._forget_recent(path))
+        menu.addAction(tr("recent.clear"), lambda: self._forget_recent(None))
+        menu.exec(button.mapToGlobal(pos))
+
+    def _forget_recent(self, path: Path | None) -> None:
+        """Remove ``path`` from the recent archives, or every one (None). The
+        archives themselves stay where they are."""
+        if path is None:
+            self._settings.clear_recent()
+        else:
+            self._settings.remove_recent(str(path))
+        QTimer.singleShot(0, self._rebuild_recent)  # not under the open menu's button
+
     def _recent_item(self, path: Path) -> QToolButton:
         button = QToolButton()
         button.setObjectName("recentItem")
@@ -250,6 +267,10 @@ class SidebarMixin:
         button.setMinimumHeight(28)
         button.setToolTip(str(path))
         button.clicked.connect(lambda _c=False, p=path: self.open_archive(p))
+        button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        button.customContextMenuRequested.connect(
+            lambda pos, b=button, p=path: self._recent_menu(b, p, pos)
+        )
         lay = QHBoxLayout(button)
         lay.setContentsMargins(8, 0, 8, 0)
         lay.setSpacing(8)

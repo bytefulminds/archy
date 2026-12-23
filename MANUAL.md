@@ -47,8 +47,10 @@ is also the window's title bar: from left to right the sidebar on and off,
 back and forward, the path, the views, sorting, *Save* (only with unsaved
 changes), *Extract*, the preview on and off, search, and **⋯** with the rest
 (open, close, add files, new folder, slideshow, full screen, refresh,
-settings). The sidebar shows the open archive with its size, the lock and a
-button to close it, the kinds of files to show, and recent archives. In a narrow
+settings, keyboard shortcuts). The sidebar shows the open archive with its
+size, the lock and a button to close it, the kinds of files to show, and recent
+archives; right-click a recent archive to take it off the list, or to clear the
+whole list (the archives themselves stay where they are). In a narrow
 window the toolbar folds up: search becomes a button (Ctrl+F opens it too), Save
 and Extract keep only their icon and the views become one menu.
 
@@ -60,11 +62,16 @@ row is always filled. Besides photos and videos, documents get a thumbnail
 too: the top of a PDF's first page, a web page or Markdown file as a small
 page, the first lines of a text or code file, and for Office files the picture
 Office saved with them or a small page of their text. A file Archy cannot preview
-keeps a dimmed icon, so you see at a glance what opens in the preview. The sidebar filters the archive by type: images,
-videos, documents and other files.
+keeps a dimmed icon, so you see at a glance what opens in the preview. The
+sidebar filters the archive by type: images, videos, music, documents and other
+files.
 
 - **Search the whole archive** by name or path with **Ctrl+Shift+F**; the
-  results show where each file lives. Double-click one to go there.
+  results show where each file lives. Double-click one to go there, or
+  right-click it and choose *Show in folder* to see it among the files next to
+  it.
+- **Search this folder and its subfolders:** choose it in the menu of the
+  magnifier in the search field. It matches the path below the current folder.
 - **Filter the current folder** with **Ctrl+F**.
 - **Back and forward** through the folders you visited with the arrows at the
   left of the path, the mouse's back and forward buttons (anywhere in the
@@ -303,7 +310,8 @@ can set the limit and every buffer (the open folder, the thumbnail cache, the
 read cache, video) to automatic or a fixed size, and choose how many threads
 make thumbnails.
 
-Open the settings with **⋯ > Settings** in the toolbar or **Ctrl+,**:
+Open the settings with **⋯ > Settings** in the toolbar, **Ctrl+,** or, on
+macOS, *Archy > Settings* and *File > Settings*:
 
 - **General:** language, appearance (follow the system, light or dark), start
   view, preview fit, compact rows, accent colours,
@@ -350,6 +358,7 @@ On macOS, read Cmd for Ctrl.
 | Quick Look (any other file); Space or Esc closes it, the arrows go to the previous / next file | Space |
 | Step one frame (paused video) | Scroll wheel |
 | Settings | Ctrl+, |
+| All keyboard shortcuts at a glance (also in ⋯ and the Help menu) | Ctrl+/ |
 
 ## Tips for large 7z backups
 

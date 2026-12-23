@@ -31,6 +31,15 @@ next release.
 - **Recent archives** in the sidebar: click one to open it again. Archy keeps
   only their names and where they are; turn it off under *Settings > General*,
   which also forgets the list.
+- **Search this folder and its subfolders**, next to the whole archive and the
+  current folder, in the menu of the search field.
+- **Show in folder.** Right-click a search result to go to the folder it is
+  in, with the file selected.
+- **Music** in the sidebar's *Show* list, next to images, videos and documents.
+- **Keyboard shortcuts at a glance:** Ctrl+/ (Cmd+/ on macOS), or *⋯ >
+  Keyboard shortcuts* and *Help > Keyboard shortcuts*.
+- **Tidy the recent archives:** right-click one to remove it from the list, or
+  clear the whole list.
 - **Colours for CSS.** Stylesheets (.css, .scss, .less) get syntax colours:
   selectors, properties, values, numbers and colours, at-rules and comments.
 
@@ -81,6 +90,14 @@ next release.
 
 ### Fixed
 
+- The toolbar's ⋯ menu showed the lock's whole explanation as one very wide
+  line for an encrypted archive; it now says *Unlock for editing...* or *Lock
+  again*.
+- Hover highlights no longer flash over the files while a list scrolls; the
+  file under the pointer lights up once the scrolling stops.
+- On macOS, *Settings* is in the File menu too (and still under *Archy*).
+- The ⋯ menu in the toolbar has an icon of its own (dots in a circle), no
+  longer the same as *Other* in the sidebar.
 - Archy could freeze while browsing, now and then: when a photo was opened in
   the preview at the same moment as a thumbnail was made. Fixed for images and
   PDFs.

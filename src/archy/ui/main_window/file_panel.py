@@ -31,6 +31,7 @@ from archy.ui import theme
 from archy.ui.archive_model import NAME_TIME_COLUMN
 from archy.ui.grid_delegate import LARGE_TILE, MAX_TILE, MIN_TILE, GridDelegate, TileGridView
 from archy.ui.main_window.constants import FOOTER_HEIGHT
+from archy.ui.quiet_hover import quiet_hover
 from archy.ui.settings import view_labels
 from archy.ui.widgets import ElidedLabel, IconLabel
 
@@ -394,6 +395,7 @@ class FilePanelMixin:
         table.verticalHeader().setVisible(False)
         table.horizontalHeader().setStretchLastSection(False)
         table.doubleClicked.connect(self._on_double_clicked)
+        quiet_hover(table)  # no hover flashing over the rows while it scrolls
 
         header = table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -439,6 +441,7 @@ class FilePanelMixin:
         view.setSpacing(1)
         view.setIconSize(QSize(18, 18))
         view.doubleClicked.connect(self._on_double_clicked)
+        quiet_hover(view)
         return view
 
     def _build_grid_view(self) -> QListView:
@@ -457,6 +460,7 @@ class FilePanelMixin:
         view.setUniformItemSizes(True)
         view.setSpacing(6)
         view.setItemDelegate(GridDelegate(self._thumbs, view, side=self._settings.tile_size))
+        quiet_hover(view, delegate=False)  # GridDelegate checks it itself
         view.doubleClicked.connect(self._on_double_clicked)
         return view
 

@@ -41,6 +41,7 @@ _CATEGORIES = (
     ("all", "grid"),
     ("image", "image"),
     ("video", "video"),
+    ("audio", "music"),
     ("document", "doc"),
     ("other", "dots"),
 )
@@ -48,7 +49,7 @@ _CATEGORIES = (
 
 def category_label(category: str) -> str:
     """Label for the preview footer ("Image file"), keyed by category."""
-    if category not in ("dir", "image", "video", "document", "other"):
+    if category not in ("dir", "image", "video", "audio", "document", "other"):
         category = "other"
     return tr(f"kind.{category}")
 

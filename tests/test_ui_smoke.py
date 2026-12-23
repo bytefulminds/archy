@@ -2402,3 +2402,137 @@ def test_space_opens_quick_look_and_the_arrows_step(tmp_path) -> None:  # noqa: 
     assert window._ql is None
     assert hasattr(window._shown_preview(), "_zx_image_view")  # back in the column
     window.close()
+
+
+def _tour_zip(tmp_path):  # noqa: ANN001, ANN202
+    import zipfile
+
+    archive = tmp_path / "tour.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr("Fotos/zomer/strand.jpg", b"x")
+        out.writestr("Fotos/zomer/notes.txt", b"strand en zee")
+        out.writestr("Fotos/winter/sneeuw.jpg", b"x")
+        out.writestr("Muziek/liedje.mp3", b"x")
+        out.writestr("strand_kaart.pdf", b"%PDF-1.4")
+    return archive
+
+
+def test_search_in_this_folder_and_below_and_show_in_folder(tmp_path) -> None:  # noqa: ANN001
+    from archy.ui import theme
+    from archy.ui.main_window import MainWindow
+
+    app = _app()
+    theme.apply(app)
+    window = MainWindow()
+    window.show()
+    _open(window, _tour_zip(tmp_path))
+    window._enter_folder(window._nav[0].children["Fotos"])
+    window._focus_search("subtree")
+    # "Fotos" is the folder itself: it must not make every file below it a hit.
+    window._run_archive_search("fotos")
+    assert window._searching
+    assert window._model.rowCount() == 0
+    window._run_archive_search("strand")
+    paths = sorted(window._model.node_for_row(r).path for r in range(window._model.rowCount()))
+    assert paths == ["Fotos/zomer/strand.jpg"]  # not the PDF in the root
+    window._focus_search("archive")
+    window._run_archive_search("strand")
+    assert window._model.rowCount() == 2
+
+    # Show in folder: the result's folder opens with the file selected.
+    node = next(
+        window._model.node_for_row(r)
+        for r in range(window._model.rowCount())
+        if window._model.node_for_row(r).name == "strand.jpg"
+    )
+    window._reveal_node(node, enter=False)
+    assert not window._searching
+    assert window._nav[-1].path.rstrip("/") == "Fotos/zomer"
+    assert [n.name for n in window._selected_nodes()] == ["strand.jpg"]
+    window.close()
+
+
+def test_music_category_and_recent_removal(tmp_path) -> None:  # noqa: ANN001
+    from archy.ui import theme
+    from archy.ui.archive_model import category_of, icon_of
+    from archy.ui.main_window import MainWindow
+
+    app = _app()
+    theme.apply(app)
+    window = MainWindow()
+    window.show()
+    archive = _tour_zip(tmp_path)
+    _open(window, archive)
+    song = window._nav[0].children["Muziek"].children["liedje.mp3"]
+    assert category_of(song) == "audio"
+    assert icon_of(song) == "music"
+    assert "audio" in window._cat_buttons
+
+    other = tmp_path / "other.zip"
+    other.write_bytes(archive.read_bytes())
+    window._settings.set("recent/paths", "[]")
+    window._settings.add_recent(str(archive))
+    window._settings.add_recent(str(other))
+    window._forget_recent(other)
+    assert window._settings.recent_archives == [str(archive)]
+    window._settings.add_recent(str(other))
+    window._forget_recent(None)
+    assert window._settings.recent_archives == []
+    window.close()
+
+
+def test_menus_lock_label_and_shortcut_overview(tmp_path) -> None:  # noqa: ANN001
+    from archy.ui import shortcuts_dialog, theme
+    from archy.ui.main_window import MainWindow
+    from archy.ui.main_window.locking import LOCKED
+
+    app = _app()
+    theme.apply(app)
+    window = MainWindow()
+    window.show()
+    _open(window, _tour_zip(tmp_path))
+    window._lock_state = lambda: (LOCKED, "Read-only", "A long\n\nexplanation")
+    window._lock_button.show()
+    window._fill_more_menu()
+    texts = [a.text() for a in window._more_menu.actions() if not a.isSeparator()]
+    # The lock gets a short label, never the tooltip's rich text.
+    assert not any("<" in text for text in texts)
+    assert any(text.startswith("Unlock") for text in texts)
+    assert window._shortcuts_action in window._more_menu.actions()
+
+    sections = window._shortcut_sections()
+    assert len(sections) == 4
+    rows = [row for _title, part in sections for row in part]
+    assert all(label and keys for label, keys in rows)
+    body = shortcuts_dialog.build(sections)
+    assert body.findChildren(type(body))  # builds without raising
+    window.close()
+
+
+def test_hover_is_quiet_while_a_view_scrolls() -> None:
+    import time
+
+    from PySide6.QtGui import QStandardItem, QStandardItemModel
+    from PySide6.QtWidgets import QListView
+
+    from archy.ui.quiet_hover import quiet_hover, scrolling
+
+    app = _app()
+    model = QStandardItemModel()
+    for i in range(300):
+        model.appendRow(QStandardItem(f"item {i}"))
+    view = QListView()
+    view.setModel(model)
+    view.resize(200, 200)
+    quiet_hover(view)
+    view.show()
+    app.processEvents()
+    assert not scrolling(view)
+    view.verticalScrollBar().setValue(200)
+    assert scrolling(view)
+    deadline = time.monotonic() + 2
+    while scrolling(view) and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert not scrolling(view)
+    view.close()

@@ -158,7 +158,7 @@ class HeaderMixin:
         self._search_button.hide()
         row.addWidget(self._search_button)
 
-        self._more_button = self._tool_button("dots", tr("toolbar.more"), None)
+        self._more_button = self._tool_button("dots_circle", tr("toolbar.more"), None)
         self._more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._more_menu = QMenu(self._more_button)
         self._more_menu.aboutToShow.connect(self._fill_more_menu)
@@ -253,12 +253,15 @@ class HeaderMixin:
         self._scope_actions: dict[str, QAction] = {}
         for value, key, keys in (
             ("archive", "action.find_archive", QKeySequence("Ctrl+Shift+F")),
+            ("subtree", "action.find_subtree", None),
             ("folder", "action.find_folder", QKeySequence(QKeySequence.StandardKey.Find)),
         ):
             # The shortcut itself belongs to the window's actions (actions.py);
             # here it is only shown, after a tab, as menus do.
-            shown = keys.toString(QKeySequence.SequenceFormat.NativeText)
-            action = QAction(f"{tr(key)}\t{shown}", menu, checkable=True)
+            text = tr(key)
+            if keys is not None:
+                text += "\t" + keys.toString(QKeySequence.SequenceFormat.NativeText)
+            action = QAction(text, menu, checkable=True)
             action.triggered.connect(lambda _c=False, v=value: self._focus_search(v))
             group.addAction(action)
             menu.addAction(action)
@@ -341,8 +344,19 @@ class HeaderMixin:
         menu.addAction(self._add_action)
         menu.addAction(self._new_folder_action)
         if self._backend is not None and not self._lock_button.isHidden():
-            lock = menu.addAction(self._lock_button.toolTip().split("\n", 1)[0])
-            lock.triggered.connect(self._on_lock_clicked)
+            # A short label of its own: the lock's tooltip is rich text with
+            # the whole explanation, far too long for a menu.
+            from archy.ui.main_window.locking import FIXED, LOCKED
+
+            state = self._lock_state()[0]
+            if state == FIXED:
+                lock = menu.addAction(tr("lock.menu_fixed"))
+                lock.setEnabled(False)
+            else:
+                lock = menu.addAction(
+                    tr("lock.menu_unlock") if state == LOCKED else tr("lock.menu_lock")
+                )
+                lock.triggered.connect(self._on_lock_clicked)
         menu.addSeparator()
         look = menu.addAction(tr("quicklook.menu"))
         look.setEnabled(self._quick_look_possible())
@@ -352,6 +366,7 @@ class HeaderMixin:
         menu.addAction(self._refresh_action)
         menu.addSeparator()
         menu.addAction(self._settings_action)
+        menu.addAction(self._shortcuts_action)
 
     # ----------------------------------------------------- extract button
     def _update_extract_button(self) -> None:
