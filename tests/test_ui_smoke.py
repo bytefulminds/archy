@@ -2562,3 +2562,44 @@ def test_hover_is_quiet_while_a_view_scrolls() -> None:
         time.sleep(0.01)
     assert not scrolling(view)
     view.close()
+
+
+def test_in_memory_video_reads_a_buffer_qt_made_and_lets_it_go_after_the_player() -> None:
+    # The player's threads read the video's bytes; a Python QBuffer would make
+    # each read wait for the GIL (stalls, deadlocks). The buffer Qt made lives
+    # until the player itself is gone, never shorter.
+    import io
+    import time
+
+    av = pytest.importorskip("av")
+    import shiboken6
+    from PySide6.QtCore import QEvent
+
+    from archy.services import providers
+
+    app = _app()
+    video = io.BytesIO()
+    with av.open(video, "w", format="mp4") as out:
+        stream = out.add_stream("mpeg4", rate=25)
+        stream.width, stream.height, stream.pix_fmt = 64, 48, "yuv420p"
+        for _ in range(5):
+            frame = av.VideoFrame(64, 48, "rgb24")
+            for packet in stream.encode(frame.reformat(format="yuv420p")):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+    widget = providers.build_preview_widget("clip.mp4", video.getvalue())
+    player = widget._video_player
+    device = player.sourceDevice()
+    assert device is not None
+    assert not shiboken6.Shiboken.createdByPython(device)
+    key = id(player)
+    assert key in providers._HELD_FOR_PLAYERS
+    widget._zx_cleanup()
+    widget.deleteLater()
+    deadline = time.monotonic() + 10
+    while key in providers._HELD_FOR_PLAYERS and time.monotonic() < deadline:
+        app.processEvents()
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)  # deleteLater
+        time.sleep(0.01)
+    assert key not in providers._HELD_FOR_PLAYERS

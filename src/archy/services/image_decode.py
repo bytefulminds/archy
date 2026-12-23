@@ -85,10 +85,13 @@ class MemoryDevice:
     holds the GIL and waits for that same lock (QImageReader.size() keeps the
     GIL) then never gets it, and both wait for good: the app hangs. A buffer
     made by Qt (here the one inside a QDataStream) needs no GIL at all.
-    Keep this object alive as long as the device is in use."""
+    Keep this object alive as long as the device is in use; the device belongs
+    to it (never deleteLater() the device itself). A QByteArray is shared, not
+    copied."""
 
-    def __init__(self, data: bytes) -> None:
-        self._stream = QDataStream(QByteArray(data))  # opens its own QBuffer, read-only
+    def __init__(self, data: bytes | QByteArray) -> None:
+        array = data if isinstance(data, QByteArray) else QByteArray(data)
+        self._stream = QDataStream(array)  # opens its own QBuffer, read-only
 
     @property
     def device(self) -> QIODevice:

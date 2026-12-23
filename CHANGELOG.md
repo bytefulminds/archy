@@ -103,7 +103,8 @@ next release.
   longer the same as *Other* in the sidebar.
 - Archy could freeze while browsing, now and then: when a photo was opened in
   the preview at the same moment as a thumbnail was made. Fixed for images and
-  PDFs.
+  PDFs, and a video played from memory no longer has to wait for Archy's other
+  work (thumbnails, reading a folder) to get its next piece, so it stalls less.
 - Going back to a folder whose thumbnails were already made could leave
   "Loading thumbnails 0 / 1" in the status bar for good.
 - A shortened text in the status bar no longer reads "Loading......".

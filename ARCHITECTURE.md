@@ -341,11 +341,15 @@ If you add a slow operation, follow this pattern (worker + request id + queued
 signal) rather than doing it inline.
 
 Never hand Qt a `QBuffer` made in Python when Qt may read it on more than one
-thread (image readers, `QPdfDocument`). PySide's subclass takes the GIL on every
+thread (image readers, `QPdfDocument`, `QMediaPlayer`). PySide's subclass takes the GIL on every
 call Qt makes on it, and Qt asks the device questions while it holds a global
 lock (the image plugin loader, the PDF library); a thread that holds the GIL and
 waits for that lock then deadlocks with it. Use `image_decode.MemoryDevice`, a
 read-only buffer Qt made itself (`tests/test_image_decode_threads.py` guards it).
+Its device belongs to it, so hold it as long as its reader lives and never
+`deleteLater()` the device: `providers._keep_until_destroyed()` lets go of it
+when the player or PDF document is destroyed (a player can outlive its widget
+during the asynchronous teardown).
 
 ## Memory policy (`core/memory.py`)
 

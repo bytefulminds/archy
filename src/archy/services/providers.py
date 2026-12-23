@@ -448,15 +448,14 @@ def _build_pdf(name: str, source: bytes | Path | QIODevice) -> QWidget:
         document.load(source)
         container._pdf_device = source  # type: ignore[attr-defined]
     elif isinstance(source, (bytes, bytearray)):
-        # Feed the bytes to QPdfDocument through an in-memory QBuffer - no temp
-        # file. The document reads on demand, so the buffer (and its backing
-        # bytes) must stay alive as long as the view: keep them on the container.
-        # A buffer Qt made, not a Python QBuffer (see MemoryDevice): the PDF
-        # library holds a global lock while it reads, and a Python device
-        # would then wait for the GIL.
+        # Feed the bytes to QPdfDocument through an in-memory buffer, no temp
+        # file. The document reads on demand, so the buffer must stay alive as
+        # long as the document. A buffer Qt made, not a Python QBuffer (see
+        # MemoryDevice): the PDF library holds a global lock while it reads,
+        # and a Python device would then wait for the GIL.
         memory = MemoryDevice(bytes(source))
         document.load(memory.device)
-        container._pdf_buffer = memory  # type: ignore[attr-defined]
+        _keep_until_destroyed(document, memory)
     else:
         document.load(str(source))
 
@@ -557,6 +556,20 @@ def _dispose_player_async(player: object, audio: object, buffer: object) -> None
             obj.deleteLater()  # type: ignore[attr-defined] - only posts an event
 
 
+# What a player or a PDF document reads from (a MemoryDevice), held until that
+# reader itself is destroyed, not its widget: a player may outlive the widget
+# during the teardown below, and a buffer must never go before its reader.
+_HELD_FOR_PLAYERS: dict[int, object] = {}
+
+
+def _keep_until_destroyed(player: object, held: object) -> None:
+    key = id(player)
+    _HELD_FOR_PLAYERS[key] = held
+    player.destroyed.connect(  # type: ignore[attr-defined]
+        lambda *_args, k=key: _HELD_FOR_PLAYERS.pop(k, None)
+    )
+
+
 class _AudioStage(QWidget):
     """What a music file shows instead of a picture: its cover art, or a large
     note, with the title and the artist under it."""
@@ -645,7 +658,7 @@ def _build_video(
     name: str, source: bytes | Path | QIODevice, *, audio_only: bool = False
 ) -> QWidget:
     try:
-        from PySide6.QtCore import QBuffer, QByteArray, QMetaObject, QSize, Qt, QTimer, QUrl
+        from PySide6.QtCore import QByteArray, QMetaObject, QSize, Qt, QTimer, QUrl
         from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
         from PySide6.QtMultimediaWidgets import QVideoWidget
         from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton
@@ -686,16 +699,17 @@ def _build_video(
         buffer = source
         container._video_device = source  # type: ignore[attr-defined]
     elif isinstance(source, (bytes, bytearray)):
-        # In-memory playback: hand the player a QBuffer over the bytes, no temp
-        # file.
+        # In-memory playback: hand the player a buffer over the bytes, no temp
+        # file. One that Qt made (MemoryDevice), not a Python QBuffer: the
+        # player's demuxer and renderer threads read it, and a Python one would
+        # make every read wait for the GIL (stalls, and the teardown deadlock
+        # described at _dispose_player_async).
         byte_array = QByteArray(bytes(source))
-        buffer = QBuffer(container)
-        buffer.setData(byte_array)
-        buffer.open(QBuffer.OpenModeFlag.ReadOnly)
-        player.setSourceDevice(buffer)
+        memory = MemoryDevice(byte_array)  # shares the bytes, no second copy
+        player.setSourceDevice(memory.device)
+        _keep_until_destroyed(player, memory)
         container._video_bytes = byte_array  # type: ignore[attr-defined]
         container._zx_grab_source = lambda: _BytesReader(memoryview(byte_array))  # type: ignore[attr-defined]
-        container._video_buffer = buffer  # type: ignore[attr-defined]
     else:
         player.setSource(QUrl.fromLocalFile(str(source)))
         container._zx_grab_source = lambda: Path(source).open("rb")  # type: ignore[attr-defined, arg-type]  # noqa: SIM115 - closed by the grab
