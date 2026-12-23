@@ -136,7 +136,7 @@ class FilePanelMixin:
         row.setContentsMargins(12, 9, 8, 9)
         row.setSpacing(10)
         icon = QLabel()
-        icon.setPixmap(theme.symbol_icon("warning", 20, theme.WARNING).pixmap(20, 20))
+        icon.setPixmap(theme.symbol_pixmap("warning", 20, theme.WARNING))
         icon.setAlignment(Qt.AlignmentFlag.AlignTop)
         texts = QVBoxLayout()
         texts.setContentsMargins(0, 0, 0, 0)

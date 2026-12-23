@@ -582,6 +582,10 @@ inherits from. This keeps each area easy to find and read without a
 - `extract.py` (`ExtractMixin`) - extraction and prefetch progress.
 - `apply_settings.py` (`SettingsMixin`) - opening the settings screen and
   applying changes live.
+- `quick_look.py` (`QuickLookMixin`) - Quick Look: the shown preview widget moves into a
+  card over the window and back (like full screen); Space in the list opens it
+  (play/pause for video and music), an application key filter is installed only
+  while it is open.
 - `updates.py` (`UpdatesMixin`) - the new-version notice (see
   `services/updates.py`).
 - `window_frame.py` (`WindowFrameMixin`) - frameless-window chrome: resize grips,

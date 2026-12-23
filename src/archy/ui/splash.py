@@ -40,14 +40,14 @@ def _card(ratio: float) -> QPixmap:
     if not logo.isNull():
         painter.drawPixmap(QRectF((_W - 72) / 2, 34, 72, 72), logo, QRectF(logo.rect()))
 
-    title = QFont(palette.DISPLAY_FAMILY)
+    title = QFont(palette.UI_FONT) if palette.UI_FONT is not None else QFont()
     title.setPixelSize(24)
     title.setWeight(QFont.Weight.DemiBold)
     painter.setFont(title)
     painter.setPen(QColor(palette.TEXT_PRIMARY))
     painter.drawText(QRectF(0, 116, _W, 32), Qt.AlignmentFlag.AlignCenter, "Archy")
 
-    small = QFont(palette.UI_FAMILY)
+    small = QFont(palette.UI_FONT) if palette.UI_FONT is not None else QFont()
     small.setPixelSize(12)
     painter.setFont(small)
     painter.setPen(QColor(palette.TEXT_SECONDARY))

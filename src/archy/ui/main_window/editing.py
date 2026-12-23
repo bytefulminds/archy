@@ -299,6 +299,8 @@ class EditingMixin:
         if node is not None:
             if node.is_dir:
                 menu.addAction(tr("menu.open_folder"), lambda: self._enter_folder(node))
+            else:
+                menu.addAction(tr("quicklook.menu"), self.open_quick_look)
             menu.addAction(self._extract_action)
             menu.addAction(self._copy_path_action)
         if self._can_edit():

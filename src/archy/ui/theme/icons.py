@@ -217,3 +217,24 @@ def symbol_icon(name: str, size: int = 18, color: str | None = None) -> QIcon:
     icon = QIcon(_TintEngine(inner, {QIcon.State.Off: spec}))
     _icon_cache[key] = icon
     return icon
+
+
+def symbol_pixmap(name: str, size: int, color: str | None = None) -> QPixmap:
+    """The icon as a picture for a QLabel, drawn straight from its SVG at the
+    screen's pixel ratio (sharp on a Retina screen). Unlike symbol_icon it does
+    not follow a later switch of appearance; IconLabel does."""
+    from PySide6.QtGui import QGuiApplication
+
+    inner = _ICON_SVG.get(_ICON_ALIASES.get(name, name))
+    ratio = QGuiApplication.instance().devicePixelRatio() if QGuiApplication.instance() else 1.0
+    side = max(1, round(size * ratio))
+    pixmap = QPixmap(side, side)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    if inner is not None:
+        renderer = QSvgRenderer(QByteArray(_svg_document(inner, color or palette.TEXT_SECONDARY)))
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        renderer.render(painter)
+        painter.end()
+    pixmap.setDevicePixelRatio(ratio)
+    return pixmap

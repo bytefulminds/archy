@@ -183,6 +183,7 @@ class OpeningMixin:
     def close_archive(self) -> None:
         if self._refuse_while_saving() or not self._confirm_discard_if_dirty():
             return
+        self.close_quick_look()
         # Make any preview still loading for this archive stale (it stops), and
         # stop its folder pass (close() does that), so the next archive opens
         # without waiting for them.

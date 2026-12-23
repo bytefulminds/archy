@@ -137,6 +137,10 @@ _RATIO_SCALE = (
 # The system font is the interface font (set by theme.apply from
 # QFontDatabase); the bundled JetBrains Mono stays for code and text previews.
 UI_FAMILY = ""
+# The system font itself (a QFont from the platform, see fonts.load_fonts).
+# Fonts are made from it rather than from its family name: on macOS that
+# name (".AppleSystemUIFont") is not meant to be asked for by name.
+UI_FONT = None
 MONO_FAMILY = "JetBrains Mono"
 DISPLAY_FAMILY = ""  # older name: titles now use the interface font
 

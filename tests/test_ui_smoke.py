@@ -2337,3 +2337,45 @@ def test_all_details_unfold_under_the_preview(tmp_path) -> None:  # noqa: ANN001
     assert window._settings.details_open
     window._info_button.setChecked(False)
     window.close()
+
+
+def test_space_opens_quick_look_and_the_arrows_step(tmp_path) -> None:  # noqa: ANN001
+    import zipfile
+
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "Look.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("a.png", _png("#336699"))
+        z.writestr("b.png", _png("#993366"))
+    app = _app()
+    window = MainWindow()
+    window.resize(1400, 800)
+    window.show()
+    _open(window, archive)
+    window._switch_view(0)
+    window._select_path("a.png")
+    for _ in range(5):
+        app.processEvents()
+
+    def press(widget, key) -> None:  # noqa: ANN001
+        app.sendEvent(
+            widget, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, " ")
+        )
+        for _ in range(5):
+            app.processEvents()
+
+    press(window._table, Qt.Key.Key_Space)
+    look = window._ql
+    assert look is not None and look.isVisible()
+    assert look.title.full_text() == "a.png"
+    assert window._preview_layout.count() == 0  # the preview moved into it
+    press(look, Qt.Key.Key_Right)
+    assert look.title.full_text() == "b.png"
+    press(look, Qt.Key.Key_Space)
+    assert window._ql is None
+    assert window._preview_layout.count() == 1  # back in the column
+    window.close()

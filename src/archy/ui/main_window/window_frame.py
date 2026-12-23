@@ -98,6 +98,7 @@ class WindowFrameMixin:
         self._outer.setContentsMargins(m, m, m, m)
         self._position_grips()
         self._apply_responsive()
+        self._place_quick_look()
 
     # ------------------------------------------------------------- lifecycle
     def closeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override

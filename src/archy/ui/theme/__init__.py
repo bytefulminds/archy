@@ -16,7 +16,7 @@ from __future__ import annotations
 # values and silently break live re-theming.
 from archy.ui.theme import palette as _palette
 from archy.ui.theme.fonts import load_fonts
-from archy.ui.theme.icons import symbol_icon, toggle_icon
+from archy.ui.theme.icons import symbol_icon, symbol_pixmap, toggle_icon
 from archy.ui.theme.palette import app_palette, dark_palette, ratio_color, set_accent, set_mode
 from archy.ui.theme.stylesheet import stylesheet
 
@@ -34,6 +34,7 @@ __all__ = [
     "set_mode",
     "stylesheet",
     "symbol_icon",
+    "symbol_pixmap",
     "toggle_icon",
     "watch_system",
 ]
@@ -112,7 +113,7 @@ def interface_font():  # noqa: ANN201 - QFont
     """The system's interface font at the size platform apps use (13 px)."""
     from PySide6.QtGui import QFont
 
-    font = QFont(_palette.UI_FAMILY) if _palette.UI_FAMILY else QFont()
+    font = QFont(_palette.UI_FONT) if _palette.UI_FONT is not None else QFont()
     font.setPixelSize(13)
     return font
 

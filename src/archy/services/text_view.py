@@ -885,7 +885,7 @@ class FindBar(QFrame):
         row.setContentsMargins(10, 4, 6, 4)
         row.setSpacing(4)
         icon = QLabel()
-        icon.setPixmap(theme.symbol_icon("search", 14, theme.TEXT_SECONDARY).pixmap(14, 14))
+        icon.setPixmap(theme.symbol_pixmap("search", 14, theme.TEXT_SECONDARY))
         self.field = QLineEdit()
         self.field.setObjectName("findField")
         self.field.setPlaceholderText(tr("find.placeholder"))

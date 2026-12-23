@@ -154,7 +154,7 @@ def _callout(icon: str, text: str) -> QFrame:
     layout.setContentsMargins(12, 9, 12, 9)
     layout.setSpacing(10)
     pic = QLabel()
-    pic.setPixmap(theme.symbol_icon(icon, 16, theme.ACCENT).pixmap(16, 16))
+    pic.setPixmap(theme.symbol_pixmap(icon, 16, theme.ACCENT))
     pic.setAlignment(Qt.AlignmentFlag.AlignTop)
     words = QLabel(text)
     words.setObjectName("settingsInfoText")

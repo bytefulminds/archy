@@ -572,7 +572,7 @@ class _AudioStage(QWidget):
         self._cover = QLabel()
         self._cover.setObjectName("audioCover")
         self._cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._cover.setPixmap(theme.symbol_icon("music", 96, theme.TEXT_SECONDARY).pixmap(96, 96))
+        self._cover.setPixmap(theme.symbol_pixmap("music", 96, theme.TEXT_SECONDARY))
         self._title = QLabel()
         self._title.setObjectName("audioTitle")
         self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)

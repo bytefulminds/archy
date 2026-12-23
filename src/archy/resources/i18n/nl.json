@@ -493,6 +493,10 @@
     "action.slideshow": "Diashow",
     "toolbar.views": "Weergave",
     "preview.all_details": "Alle gegevens",
-    "preview.extract": "Uitpakken..."
+    "preview.extract": "Uitpakken...",
+    "quicklook.open": "Snelle weergave",
+    "quicklook.tip": "Het bestand groot tonen (spatiebalk)",
+    "quicklook.close": "Sluiten (Esc)",
+    "quicklook.menu": "Snelle weergave\tSpatie"
   }
 }

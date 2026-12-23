@@ -24,6 +24,9 @@ next release.
 - **Light and dark.** Archy follows your system's light or dark appearance, and
   switches along when it changes. Choose one yourself under *Settings >
   General > Appearance*.
+- **Quick Look.** Space shows the selected file large over the window, with
+  the same preview as the column; the arrow keys go to the next file, Space or
+  Esc closes it. For a video or music Space still plays and pauses.
 - **Recent archives** in the sidebar: click one to open it again. Archy keeps
   only their names and where they are; turn it off under *Settings > General*,
   which also forgets the list.

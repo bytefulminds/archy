@@ -121,6 +121,13 @@ Archy remembers whether it is open) and the buttons *Extract...* and *Full
 screen*. With nothing selected it shows the folder you are in, with the number
 of items and their size.
 
+**Quick Look.** Press Space in the list (or click *Quick Look*) to see the
+selected file large over the window, with the same preview: zoom a photo, play
+a video, read a document, switch a page to its source. The arrow keys go to the
+previous and next file; Space, Esc or a click beside it closes it. For a video
+or music Space stays play and pause, so Quick Look opens with its button or
+from the menus.
+
 **Photos and images.** JPEG, PNG, WebP, HEIC (iPhone photos), AVIF, TIFF, GIF,
 BMP, ICO and SVG. Photos are always shown upright, following the camera's
 orientation. Zoom with the wheel or the buttons under the image, rotate, and
@@ -331,7 +338,8 @@ On macOS, read Cmd for Ctrl.
 | Save changes | Ctrl+S |
 | Full screen preview | F11 |
 | Slideshow of the folder's photos (Space pauses) | F5 |
-| Play or pause a video | Space |
+| Play or pause a video or music | Space |
+| Quick Look (any other file); Space or Esc closes it, the arrows go to the previous / next file | Space |
 | Step one frame (paused video) | Scroll wheel |
 | Settings | Ctrl+, |
 

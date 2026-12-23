@@ -155,7 +155,12 @@ class PreviewMixin:
         self._fullscreen_button.setIcon(theme.symbol_icon("fullscreen", 16, theme.TEXT_PRIMARY))
         self._fullscreen_button.clicked.connect(self.toggle_fullscreen)
         self._fullscreen_button.setEnabled(False)
+        self._quick_look_button = QPushButton(tr("quicklook.open"))
+        self._quick_look_button.setIcon(theme.symbol_icon("eye", 16, theme.TEXT_PRIMARY))
+        self._quick_look_button.setToolTip(tr("quicklook.tip"))
+        self._quick_look_button.clicked.connect(self.toggle_quick_look)
         actions.addWidget(self._extract_menu_button)
+        actions.addWidget(self._quick_look_button)
         actions.addWidget(self._fullscreen_button)
         actions.addStretch(1)
         self._preview_actions = QWidget()
@@ -414,6 +419,10 @@ class PreviewMixin:
         if self._fs_window is not None:
             self._fs_window.set_content(widget)
             return
+        if self._ql is not None:
+            # Quick Look is open: the next file shows there, large.
+            self._ql.set_content(widget)
+            return
         # Controls/inputs keep a 10px margin from the window edges; only pannable
         # media (images, PDF) is shown edge to edge.
         self._clear_preview_widget()
@@ -436,14 +445,20 @@ class PreviewMixin:
             return  # a loading or message widget: keep the line as it is
 
         def show() -> None:
-            if self._preview_layout.indexOf(widget) < 0 and (
-                self._fs_window is None or not self._fs_window.isAncestorOf(widget)
-            ):
+            shown_elsewhere = any(
+                holder is not None and holder.isAncestorOf(widget)
+                for holder in (self._fs_window, self._ql)
+            )
+            if self._preview_layout.indexOf(widget) < 0 and not shown_elsewhere:
                 return  # no longer the shown preview
             self._details = list(source.items)
             if source.items:
                 self._preview_sub.setText(file_details.subtitle(source.items))
                 self._preview_sub.setVisible(True)
+                if self._ql is not None:
+                    self._ql.set_titles(
+                        self._preview_title.full_text(), self._preview_sub.full_text()
+                    )
             if self._details_box.isVisibleTo(self._details_box.parentWidget()):
                 self._fill_details()
 
@@ -512,6 +527,8 @@ class PreviewMixin:
         self._preview_title.setText(title)
         self._preview_sub.setText(sub)
         self._preview_sub.setVisible(bool(sub))
+        if getattr(self, "_ql", None) is not None:
+            self._ql.set_titles(title, sub)
         self._details = []
 
     def _show_file_header(self, node: TreeNode, count: int = 1) -> None:

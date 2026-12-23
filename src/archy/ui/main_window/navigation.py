@@ -166,6 +166,8 @@ class NavigationMixin:
             self._history_moving = False
 
     def _refresh_folder(self) -> None:
+        if getattr(self, "_ql", None) is not None:
+            self.close_quick_look()  # it showed a file of the folder left
         current = self._nav[-1]
         self._remember_place()
         self._model.set_folder(current)

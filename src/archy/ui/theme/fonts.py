@@ -25,6 +25,8 @@ def load_fonts() -> None:
     path = _FONT_DIR / "JetBrainsMono.ttf"
     if path.exists():
         QFontDatabase.addApplicationFont(str(path))
-    family = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont).family()
+    system = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
+    family = system.family()
+    palette.UI_FONT = system
     palette.UI_FAMILY = family
     palette.DISPLAY_FAMILY = family

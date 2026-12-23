@@ -493,6 +493,10 @@
     "action.slideshow": "Slideshow",
     "toolbar.views": "View",
     "preview.all_details": "All details",
-    "preview.extract": "Extract..."
+    "preview.extract": "Extract...",
+    "quicklook.open": "Quick Look",
+    "quicklook.tip": "Show the file large (Space)",
+    "quicklook.close": "Close (Esc)",
+    "quicklook.menu": "Quick Look\tSpace"
   }
 }

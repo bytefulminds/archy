@@ -45,6 +45,7 @@ from archy.ui.main_window.navigation import MouseNavFilter, NavigationMixin
 from archy.ui.main_window.nested import NestedMixin
 from archy.ui.main_window.opening import OpeningMixin
 from archy.ui.main_window.preview import PreviewMixin
+from archy.ui.main_window.quick_look import QuickLookMixin
 from archy.ui.main_window.search import SearchMixin
 from archy.ui.main_window.selection import SelectionMixin
 from archy.ui.main_window.sidebar import SidebarMixin
@@ -62,6 +63,7 @@ class MainWindow(
     SidebarMixin,
     FilePanelMixin,
     PreviewMixin,
+    QuickLookMixin,
     ActionsMixin,
     OpeningMixin,
     NavigationMixin,
@@ -212,6 +214,7 @@ class MainWindow(
 
         # Fullscreen preview state.
         self._fs_window: _FullscreenWindow | None = None
+        self._ql = None  # Quick Look, when open (quick_look.py)
         self._fullscreenable = False
 
         self._model = ArchiveTableModel()
@@ -270,6 +273,7 @@ class MainWindow(
         self.statusBar().hide()  # a custom bottom strip replaces the native one
         self._build_resize_grips(central)
         self._build_progress_widgets()
+        self._init_quick_look()
         self._prepare_for_web_pages()
         # The mouse's back/forward buttons, wherever they are pressed in the
         # window: filtered on the native window once it exists (showEvent).

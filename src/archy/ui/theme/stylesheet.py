@@ -335,6 +335,23 @@ _TEMPLATE = """
     }}
     QToolButton#stageNav:hover {{ background: rgba(0, 0, 0, 0.65); }}
 
+    /* Quick Look: one file large, on a dark card over the window */
+    QFrame#quickLookCard {{
+        background: #151719; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px;
+    }}
+    QFrame#quickLookHead {{
+        background: transparent; border: none;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        min-height: 48px; max-height: 48px;
+    }}
+    QLabel#quickLookTitle {{ color: #EEF1F3; font-size: 14px; font-weight: 600; }}
+    QLabel#quickLookSub {{ color: #9AA4AC; font-size: 11px; }}
+    QToolButton#quickLookButton {{
+        background: transparent; border: none; border-radius: 6px; padding: 4px;
+    }}
+    QToolButton#quickLookButton:hover {{ background: rgba(255, 255, 255, 0.12); }}
+    QWidget#quickLookBody {{ background: transparent; }}
+
     /* video and slideshow controls: the same dark glass */
     QFrame#slideshowBar {{
         background: rgba(30, 32, 35, 0.88);
