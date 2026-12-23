@@ -2603,3 +2603,43 @@ def test_in_memory_video_reads_a_buffer_qt_made_and_lets_it_go_after_the_player(
         app.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)  # deleteLater
         time.sleep(0.01)
     assert key not in providers._HELD_FOR_PLAYERS
+
+
+def test_maximized_window_has_square_corners_and_the_right_max_icon() -> None:
+    # Windows and Linux draw their own rounded window; maximized it fills the
+    # screen and gets square corners, the close button's red too (its rounded
+    # corner left a dark notch). The maximize button follows however the
+    # window was maximized.
+    import sys
+    import time
+
+    if sys.platform == "darwin":
+        pytest.skip("macOS draws its own window")
+    from archy.ui import theme
+    from archy.ui.main_window import MainWindow
+
+    app = _app()
+    theme.apply(app)
+    window = MainWindow()
+    window.resize(900, 500)
+    window.show()
+
+    def pump() -> None:
+        end = time.monotonic() + 0.3
+        while time.monotonic() < end:
+            app.processEvents()
+            time.sleep(0.01)
+
+    pump()
+    assert not window._close_button.property("square")
+    assert window._max_button.toolTip() == "Maximize"
+    window.showMaximized()
+    pump()
+    assert window._close_button.property("square")
+    assert window.findChild(type(window._preview_panel), "previewPanel").property("square")
+    assert window._max_button.toolTip() == "Restore"
+    window.showNormal()
+    pump()
+    assert not window._close_button.property("square")
+    assert window._max_button.toolTip() == "Maximize"
+    window.close()

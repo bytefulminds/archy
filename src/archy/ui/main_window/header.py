@@ -434,11 +434,8 @@ class HeaderMixin:
         return button
 
     def _toggle_max_restore(self) -> None:
+        # The icon and the corners follow in resizeEvent (_sync_window_corners).
         if self.isMaximized():
             self.showNormal()
-            self._max_button.setIcon(theme.symbol_icon("square", 14, theme.TEXT_SECONDARY))
-            self._max_button.setToolTip(tr("window.maximize"))
         else:
             self.showMaximized()
-            self._max_button.setIcon(theme.symbol_icon("restore", 14, theme.TEXT_SECONDARY))
-            self._max_button.setToolTip(tr("window.restore"))

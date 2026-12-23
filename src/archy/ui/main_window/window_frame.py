@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import (
+    QEvent,
     Qt,
     QTimer,
 )
@@ -9,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from archy.i18n import tr
-from archy.ui import mac_titlebar, soft_dialog
+from archy.ui import mac_titlebar, soft_dialog, theme
 from archy.ui.main_window.chrome import (
     ResizeGrip as _ResizeGrip,
 )
@@ -94,12 +95,52 @@ class WindowFrameMixin:
     def resizeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
         super().resizeEvent(event)
         # No shadow gap when maximized (the window fills the screen).
-        m = 0 if (self.isMaximized() or self.isFullScreen()) else self._SHADOW_MARGIN
+        filled = self.isMaximized() or self.isFullScreen()
+        m = 0 if filled else self._SHADOW_MARGIN
         self._outer.setContentsMargins(m, m, m, m)
+        self._sync_window_corners(filled)
         self._position_grips()
         self._apply_responsive()
         self._place_quick_look()
         self._place_extract_sheet()
+
+    def changeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            # The state can change before or after the resize that goes with
+            # it (it differs per platform): sync on both.
+            self._sync_window_corners(self.isMaximized() or self.isFullScreen())
+
+    def _sync_window_corners(self, filled: bool) -> None:
+        """Square corners while the window fills the screen (maximized or full
+        screen), like any maximized window; rounded otherwise. The close
+        button's red follows, or its rounded corner would leave a dark notch
+        at the top right. Also keeps the maximize button's icon right however
+        the window got maximized (button, double click, Win+Up, snapping)."""
+        if MAC:
+            return
+        targets = [
+            self.findChild(QWidget, "windowRoot"),
+            self.findChild(QWidget, "windowHeader"),
+            getattr(self, "_preview_panel", None),
+            getattr(self, "_close_button", None),
+        ]
+        for widget in targets:
+            if widget is None or widget.property("square") == filled:
+                continue
+            widget.setProperty("square", filled)
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+            widget.update()
+        button = getattr(self, "_max_button", None)
+        if button is not None and button.property("windowMaximized") != self.isMaximized():
+            button.setProperty("windowMaximized", self.isMaximized())
+            button.setIcon(
+                theme.symbol_icon(
+                    "restore" if self.isMaximized() else "square", 14, theme.TEXT_SECONDARY
+                )
+            )
+            button.setToolTip(tr("window.restore") if self.isMaximized() else tr("window.maximize"))
 
     # ------------------------------------------------------------- lifecycle
     def closeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override

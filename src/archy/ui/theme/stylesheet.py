@@ -70,8 +70,8 @@ _TEMPLATE = """
     QFrame#windowHeader {{
         background: {WIN};
         border-bottom: 1px solid {SEP};
-        border-top-left-radius: {_MAIN_RADIUS}px;
-        border-top-right-radius: {_MAIN_RADIUS}px;
+        border-top-left-radius: {_INNER_RADIUS}px;
+        border-top-right-radius: {_INNER_RADIUS}px;
         min-height: 52px;
         max-height: 52px;
     }}
@@ -132,9 +132,15 @@ _TEMPLATE = """
         background: transparent; border: none; border-radius: 0;
         padding: 0; margin: 0;
     }}
-    QToolButton#winClose {{ border-top-right-radius: {_MAIN_RADIUS}px; }}
+    QToolButton#winClose {{ border-top-right-radius: {_INNER_RADIUS}px; }}
     QToolButton#winCtl:hover {{ background: {HOVER_STRONG}; }}
     QToolButton#winClose:hover {{ background: #C42B1C; }}
+    /* maximized or full screen: square corners, like any maximized window */
+    QFrame#windowRoot[square="true"], QFrame#windowHeader[square="true"],
+    QFrame#previewPanel[square="true"], QToolButton#winClose[square="true"] {{
+        border-radius: 0;
+    }}
+    QFrame#windowRoot[square="true"] {{ border: none; }}
 
     /* ---- sidebar ---- */
     QFrame#archiveSidebar {{ background: {SIDEBAR}; border: none; }}
@@ -291,7 +297,7 @@ _TEMPLATE = """
     /* ---- preview panel ---- */
     QFrame#previewPanel {{
         background: {INSPECTOR};
-        border-bottom-right-radius: {_MAIN_RADIUS}px;
+        border-bottom-right-radius: {_INNER_RADIUS}px;
     }}
     QLabel#previewTitle {{ font-size: 15px; font-weight: 600; }}
     QLabel#previewSub {{ color: {TEXT_SECONDARY}; font-size: 12px; }}
@@ -651,6 +657,9 @@ def stylesheet() -> str:
     # Linux draw a frameless window with its own rounded edge.
     mac = sys.platform == "darwin"
     tokens["_MAIN_RADIUS"] = 0 if mac else palette._WINDOW_RADIUS
+    # Inside the window's 1px border: the corners of the toolbar, the close
+    # button and the preview sit on that border's inner curve.
+    tokens["_INNER_RADIUS"] = max(0, tokens["_MAIN_RADIUS"] - 1)
     tokens["_ROOT_BORDER"] = "none" if mac else f"1px solid {palette.SEP}"
     tokens["_FILL_ACCENT_18"] = palette._rgba(palette.ACCENT, 0.18)
     tokens["_FILL_ACCENT_07"] = palette._rgba(palette.ACCENT, 0.07)
