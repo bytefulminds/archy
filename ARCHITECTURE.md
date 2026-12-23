@@ -351,6 +351,12 @@ Its device belongs to it, so hold it as long as its reader lives and never
 when the player or PDF document is destroyed (a player can outlive its widget
 during the asynchronous teardown).
 
+A video is drawn in a native child window. On Windows, Qt would by default make
+every sibling of a native widget (and of its parents) native too, the toolbar
+among them, and native widgets paint their own background where they should be
+see-through (a ghost second set of window buttons). `app.py` sets
+`AA_DontCreateNativeWidgetSiblings` on Windows for that; keep it.
+
 ## Memory policy (`core/memory.py`)
 
 Every in-RAM budget (folder buffer, read cache, thumbnail cache, video preview,
