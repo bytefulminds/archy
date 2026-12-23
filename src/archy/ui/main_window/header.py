@@ -21,6 +21,7 @@ from archy.ui import theme
 from archy.ui.main_window.chrome import (
     DragBar as _DragBar,
 )
+from archy.ui.widgets import ProgressRing
 
 # The window's one toolbar, in the title bar (macOS: right of the traffic
 # lights; Windows and Linux: with the window buttons at the right). From left
@@ -135,6 +136,12 @@ class HeaderMixin:
         self._extract_button.clicked.connect(self._on_extract_button)
         self._extract_button.setMinimumWidth(30)
         row.addWidget(self._extract_button)
+        # How far an extraction is (hidden when none runs); a click shows the
+        # details, and when done the files (extract.py).
+        self._extract_ring = ProgressRing()
+        self._extract_ring.clicked.connect(self._on_extract_ring)
+        self._extract_ring.hide()
+        row.addWidget(self._extract_ring)
         self._update_extract_button()
 
         self._preview_toggle = self._tool_button(
@@ -364,7 +371,7 @@ class HeaderMixin:
         button.setToolTip(
             tr("toolbar.extract_tip_all") if count == 0 else tr("toolbar.extract_tip")
         )
-        button.setEnabled(self._backend is not None)
+        button.setEnabled(self._backend is not None and not getattr(self, "_extracting", False))
 
     def _set_primary_button(self, primary: QToolButton) -> None:
         """One primary button in the toolbar: Save while there are unsaved

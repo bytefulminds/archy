@@ -126,7 +126,6 @@ class ExtractProgressDialog(SoftDialog):
         # Own buttons (SoftDialog's add_button closes the dialog on click).
         self._open_button = self._button(tr("progress.open_folder"), self._open_dest)
         self._open_button.hide()
-        self._background_button = self._button(tr("progress.background"), self.hide)
         self._cancel_button = self._button(tr("progress.cancel"), self._cancel)
         self._close_button = self._button(tr("progress.close"), self.accept, primary=True)
         self._close_button.hide()
@@ -200,7 +199,9 @@ class ExtractProgressDialog(SoftDialog):
         return (d1 - d0) / (t1 - t0) if t1 > t0 else 0.0
 
     # ----------------------------------------------------------------- result
-    def show_result(self, extracted: int, failed: list, cancelled: bool) -> None:
+    def show_result(
+        self, extracted: int, failed: list, cancelled: bool, *, show: bool = True
+    ) -> None:
         self._finished = True
         self._ticker.stop()
         took = _format_duration(self._elapsed.elapsed() / 1000)
@@ -228,11 +229,11 @@ class ExtractProgressDialog(SoftDialog):
         self._file.setToolTip("")
         self._refresh_numbers()
         self._cancel_button.hide()
-        self._background_button.hide()
         self._open_button.setVisible(extracted > 0)
         self._close_button.show()
-        self.show()
-        self.raise_()
+        if show:
+            self.show()
+            self.raise_()
 
     # ---------------------------------------------------------------- actions
     def _cancel(self) -> None:
@@ -339,7 +340,6 @@ class SaveProgressDialog(ExtractProgressDialog):
         self._file.setToolTip("")
         self._refresh_numbers()
         self._cancel_button.hide()
-        self._background_button.hide()
         self._close_button.show()
         self.show()
         self.raise_()

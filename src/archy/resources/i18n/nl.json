@@ -143,8 +143,6 @@
     "button.ok": "OK",
     "button.close": "Sluiten",
     "edit.reload_failed": "Herladen mislukt",
-    "extract.details": "Details",
-    "extract.details_tip": "Het uitpakvenster weer tonen",
     "progress.folder_loading": "Map laden... {done} / {total}",
     "progress.thumbs_loading": "Miniaturen laden... {done} / {total}",
     "extract.title": "Uitpakken",
@@ -232,7 +230,6 @@
     "progress.cancelling": "Annuleren na het huidige stuk...",
     "progress.preparing": "Voorbereiden...",
     "progress.open_folder": "Map openen",
-    "progress.background": "Op de achtergrond",
     "progress.cancel": "Annuleren",
     "progress.cancel_pending": "Annuleren...",
     "progress.close": "Sluiten",
@@ -498,6 +495,20 @@
     "quicklook.tip": "Het bestand groot tonen (spatiebalk)",
     "quicklook.close": "Sluiten (Esc)",
     "quicklook.menu": "Snelle weergave\tSpatie",
-    "quicklook.shown": "Getoond in snelle weergave"
+    "quicklook.shown": "Getoond in snelle weergave",
+    "extract.reveal_mac": "Tonen in Finder",
+    "extract.reveal_win": "Tonen in Verkenner",
+    "extract.reveal_other": "De map openen",
+    "extract.reveal_when_done": "{action} als het klaar is",
+    "extract.choose": "Kiezen...",
+    "extract.start": "Uitpakken",
+    "extract.sheet_title": {
+      "one": "{count} bestand uitpakken",
+      "other": "{count} bestanden uitpakken"
+    },
+    "extract.sheet_title_one": "{name} uitpakken",
+    "extract.sheet_summary": "{size} uit {archive}, met de mappen erin. Een bestand met dezelfde naam in die map wordt vervangen.",
+    "extract.ring_busy": "Bezig met uitpakken... Klik voor de details",
+    "extract.ring_done": "Klaar. Klik: {action}"
   }
 }

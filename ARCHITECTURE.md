@@ -585,6 +585,9 @@ inherits from. This keeps each area easy to find and read without a
 - `extract.py` (`ExtractMixin`) - extraction and prefetch progress.
 - `apply_settings.py` (`SettingsMixin`) - opening the settings screen and
   applying changes live.
+- `extract_sheet.py` - the extraction sheet (what, where to, show when done); `extract.py`
+  starts the worker from it, shows progress in the toolbar's `ProgressRing`
+  (`widgets.py`) and opens `extract_dialog.py` (the details) from the ring.
 - `quick_look.py` (`QuickLookMixin`) - Quick Look: a card over the window; the preview is
   made again inside it (`_set_preview_widget` sends it there while it is open)
   and again in the column when it closes: a video or web page does not survive

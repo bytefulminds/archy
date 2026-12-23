@@ -217,9 +217,17 @@ rendered pages and in CSV tables.
 
 Extract with the *Extract* button in the toolbar (everything when nothing is
 selected, otherwise the selection), the selection with **Ctrl+E**, everything with **Ctrl+Shift+E**, or
-drag files out of Archy to where you want them. A progress window shows the
-file being written, a progress bar, the speed and the time left; you can cancel
-or let it continue in the background. Every file is checked against its
+drag files out of Archy to where you want them. A sheet says what will be
+extracted and where to (the folder you used last time, or Downloads; *Choose...*
+picks another), with the folders inside the archive kept; a file with the same
+name in that folder is replaced. Tick *Show in Finder when done* (*Show in
+Explorer* on Windows) to see the files right away.
+
+The extraction then runs in the background while you go on browsing: a ring
+next to *Extract* fills up. Click it for the details (the file being written,
+how many, the speed, the time left, *Cancel*). When it is done the ring shows a
+check mark; a click shows the files. If something went wrong or you cancelled,
+the details window opens with what happened. Every file is checked against its
 checksum while it is written.
 
 ## Editing archives

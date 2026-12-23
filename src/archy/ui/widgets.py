@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRectF, QSize, Qt
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QLabel
+from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QLabel, QToolButton
 
 from archy.ui import theme
 from archy.ui.elided_label import ElidedLabel  # noqa: F401 - shared here too
@@ -134,3 +134,77 @@ class IconLabel(QLabel):
     def paintEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override
         painter = QPainter(self)
         self._icon.paint(painter, self.rect())
+
+
+class ProgressRing(QToolButton):
+    """A small ring that fills as work goes on (an extraction), for the
+    toolbar; with no amount known yet it turns as a busy ring. ``done``
+    shows a check mark. A click is the caller's (the details)."""
+
+    def __init__(self, parent=None) -> None:  # noqa: ANN001
+        super().__init__(parent)
+        self.setObjectName("progressRing")
+        self.setFixedSize(30, 28)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._value: float | None = None  # 0..1, None: busy
+        self._done = False
+        self._angle = 0
+        self._spin = QTimer(self)
+        self._spin.setInterval(40)
+        self._spin.timeout.connect(self._turn)
+
+    def set_value(self, value: float | None) -> None:
+        self._done = False
+        self._value = None if value is None else max(0.0, min(1.0, value))
+        if self._value is None:
+            if not self._spin.isActive():
+                self._spin.start()
+        else:
+            self._spin.stop()
+        self.update()
+
+    def set_done(self) -> None:
+        self._done = True
+        self._value = 1.0
+        self._spin.stop()
+        self.update()
+
+    def _turn(self) -> None:
+        self._angle = (self._angle + 12) % 360
+        self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: ANN001, N802 - Qt override
+        from PySide6.QtGui import QPen
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        if self.underMouse():
+            painter.setPen(Qt.PenStyle.NoPen)
+            hover = QColor(theme.TEXT_PRIMARY)
+            hover.setAlpha(24)
+            painter.setBrush(hover)
+            painter.drawRoundedRect(QRectF(self.rect()), 6, 6)
+        side = 16.0
+        box = QRectF((self.width() - side) / 2, (self.height() - side) / 2, side, side)
+        track = QPen(QColor(theme.BORDER_STRONG), 2.2)
+        painter.setPen(track)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(box)
+        accent = QPen(QColor(theme.ACCENT_TEXT), 2.2)
+        accent.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(accent)
+        if self._done:
+            painter.drawEllipse(box)
+            check = box.adjusted(4, 4, -4, -4)
+            painter.drawPolyline(
+                [
+                    QPoint(round(check.left()), round(check.center().y())),
+                    QPoint(round(check.center().x() - 1), round(check.bottom() - 1)),
+                    QPoint(round(check.right()), round(check.top() + 1)),
+                ]
+            )
+        elif self._value is None:
+            painter.drawArc(box, (90 - self._angle) * 16, -100 * 16)
+        else:
+            painter.drawArc(box, 90 * 16, -round(self._value * 360 * 16))
+        painter.end()

@@ -53,6 +53,8 @@ _DEFAULTS = {
     "view/sort_descending": False,
     "preview/fill": "contain",  # "contain" (whole image) | "cover" (fill, crop)
     "preview/details_open": False,  # "All details" under the preview, unfolded
+    "extract/last_dest": "",  # the folder extracted to last (the sheet's default)
+    "extract/reveal": False,  # show that folder when an extraction is done
     "window/remember": True,
     # Recently opened archives (their paths only), for the sidebar; off in
     # Settings forgets them.
@@ -166,6 +168,14 @@ class Settings:
     @property
     def compact_density(self) -> bool:
         return self._get_bool("view/compact_density")
+
+    @property
+    def extract_last_dest(self) -> str:
+        return str(self._get("extract/last_dest") or "")
+
+    @property
+    def extract_reveal(self) -> bool:
+        return self._get_bool("extract/reveal")
 
     @property
     def details_open(self) -> bool:

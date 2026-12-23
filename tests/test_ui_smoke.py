@@ -429,8 +429,18 @@ def test_extract_dialog_follows_progress_and_shows_the_result(tmp_path, monkeypa
     window._extract_worker.progress.connect(lambda d, t, n, f: names.append(n))
     window._extract_worker.finished.connect(finished.append)
     window.extract_all()
+    sheet = window._extract_sheet  # what and where to, before it starts
+    assert sheet is not None and sheet.isVisible()
+    sheet._choose()  # the folder dialog (picks dest here)
+    assert sheet.dest() == str(dest)
+    sheet.reveal.setChecked(False)
+    sheet.confirm()
+    assert window._extract_sheet is None
+    assert window._extract_ring.isVisible()  # the toolbar shows it running
     dialog = window._extract_dialog
-    assert dialog is not None and dialog.isVisible()
+    assert dialog is not None and not dialog.isVisible()  # details on a click
+    window._on_extract_ring()
+    assert dialog.isVisible()
     deadline = time.monotonic() + 30
     while not finished and time.monotonic() < deadline:
         app.processEvents()
@@ -442,6 +452,8 @@ def test_extract_dialog_follows_progress_and_shows_the_result(tmp_path, monkeypa
     assert dialog._bar.value() == 1000
     assert "20 of 20" in dialog._numbers.text()
     assert len(list(dest.rglob("*.bin"))) == 20
+    assert window._extract_ring._done  # a check mark; a click shows the files
+    assert window._settings.extract_last_dest == str(dest)
     dialog.accept()
     window.close()
 

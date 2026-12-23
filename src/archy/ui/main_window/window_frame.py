@@ -99,6 +99,7 @@ class WindowFrameMixin:
         self._position_grips()
         self._apply_responsive()
         self._place_quick_look()
+        self._place_extract_sheet()
 
     # ------------------------------------------------------------- lifecycle
     def closeEvent(self, event) -> None:  # noqa: ANN001, N802 - Qt override

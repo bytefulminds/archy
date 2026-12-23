@@ -335,6 +335,20 @@ _TEMPLATE = """
     }}
     QToolButton#stageNav:hover {{ background: rgba(0, 0, 0, 0.65); }}
 
+    /* the extraction sheet */
+    QFrame#sheetCard {{
+        background: {POPUP}; border: 1px solid {SEP}; border-radius: 12px;
+    }}
+    QLabel#sheetTitle {{ color: {TEXT_PRIMARY}; font-size: 15px; font-weight: 600; }}
+    QLabel#sheetText {{ color: {TEXT_SECONDARY}; font-size: 12px; }}
+    QLabel#sheetLabel {{ color: {TEXT_SECONDARY}; font-size: 12px; font-weight: 600; }}
+    QFrame#sheetPath {{
+        background: {WELL}; border: 1px solid {BTN_BORDER}; border-radius: {_R}px;
+        min-height: 28px; max-height: 28px;
+    }}
+    QLabel#sheetPathText {{ color: {TEXT_PRIMARY}; font-size: 13px; }}
+    QToolButton#progressRing {{ background: transparent; border: none; padding: 0; }}
+
     /* Quick Look: one file large, on a dark card over the window */
     QFrame#quickLookCard {{
         background: #151719; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px;

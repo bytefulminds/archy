@@ -60,6 +60,10 @@ next release.
   Extract keep only their icon, the views become one menu, and the path keeps
   at least the folder you are in. The window can be made much narrower.
 - Menus no longer show icons (only some entries had one).
+- Extracting starts with a sheet: what, where to (the last folder or
+  Downloads), and whether to show the files when done. It then runs in the
+  background with a ring in the toolbar; a click shows the details and Cancel,
+  and when done the files. The "In the background" button is gone.
 - The preview is one column: the file, its name with a line of details,
   "All details" (what the info button showed, now unfolded in place and
   remembered) and the buttons Extract and Full screen. The bars above and under

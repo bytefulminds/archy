@@ -2,16 +2,15 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtWidgets import (
-    QProgressBar,
-    QToolButton,
-)
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QProgressBar
 
 from archy.core.tree import TreeNode, iter_file_entries
 from archy.i18n import tr
 from archy.services.formatting import format_size
 from archy.ui import soft_dialog
 from archy.ui.extract_dialog import ExtractProgressDialog
+from archy.ui.main_window.extract_sheet import ExtractSheet
 
 
 def _status_label():  # noqa: ANN202 - ElidedLabel
@@ -40,16 +39,14 @@ class ExtractMixin:
 
     # ------------------------------------------------------------- extract
     def _build_progress_widgets(self) -> None:
-        self._progress_label = _status_label()
-        self._progress_bar = QProgressBar()
-        self._progress_bar.setRange(0, 1000)
-        _shrinkable(self._progress_bar, 200)
-        self._progress_bar.setTextVisible(False)
-        self._cancel_extract_button = QToolButton()
-        self._cancel_extract_button.setText(tr("extract.details"))
-        self._cancel_extract_button.setToolTip(tr("extract.details_tip"))
-        self._cancel_extract_button.clicked.connect(self._show_extract_dialog)
+        # An extraction shows as the ring in the toolbar (header.py); its
+        # details are the extraction window, opened from the ring.
         self._extract_dialog = None
+        self._extract_sheet = None
+        self._extract_reveal = False
+        self._ring_timer = QTimer(self)
+        self._ring_timer.setSingleShot(True)
+        self._ring_timer.timeout.connect(self._extract_ring.hide)
 
         # Separate, non-cancellable progress for the whole-folder prefetch, so a
         # slow solid-7z folder load shows "file X of N" instead of nothing.
@@ -76,9 +73,6 @@ class ExtractMixin:
             self._thumb_bar,
             self._prefetch_label,
             self._prefetch_bar,
-            self._progress_label,
-            self._progress_bar,
-            self._cancel_extract_button,
         ):
             self._status_row.addWidget(widget)
             widget.hide()
@@ -189,28 +183,87 @@ class ExtractMixin:
         self._choose_dest_and_extract(entries)
 
     def _choose_dest_and_extract(self, entries: list) -> None:
+        """The extraction sheet: what, where to, and whether to show the folder
+        when done. Extract starts it in the background."""
         if not entries:
             soft_dialog.message(self, tr("extract.title"), tr("extract.nothing"))
             return
-        if self._refuse_while_saving():
+        if self._refuse_while_saving() or self._extracting:
             return
+        files = [e for e in entries if not e.is_dir]
+        total = sum(max(int(e.size or 0), 0) for e in files)
+        name = self._archive_label or tr("crumb.archive_fallback")
+        title = (
+            tr("extract.sheet_title_one", name=files[0].path.rsplit("/", 1)[-1])
+            if len(files) == 1
+            else tr("extract.sheet_title", count=len(files))
+        )
+        summary = tr("extract.sheet_summary", size=format_size(total), archive=name)
+        self._close_extract_sheet()
+        sheet = ExtractSheet(
+            self.centralWidget(),
+            title=title,
+            summary=summary,
+            dest=self._default_extract_dest(),
+            reveal=self._settings.extract_reveal,
+            top=self._breadcrumb.parentWidget().height(),
+            on_choose=self._choose_extract_dest,
+            on_extract=lambda dest, reveal: self._start_extract(files, dest, reveal),
+            on_cancel=self._close_extract_sheet,
+        )
+        self._extract_sheet = sheet
+        sheet.open_sheet()
+
+    def _default_extract_dest(self) -> str:
+        """The folder used last time, else Downloads (or the home folder)."""
+        from pathlib import Path
+
+        from PySide6.QtCore import QStandardPaths
+
+        last = self._settings.extract_last_dest
+        if last and Path(last).is_dir():
+            return last
+        downloads = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.DownloadLocation
+        )
+        return downloads if downloads and Path(downloads).is_dir() else str(Path.home())
+
+    def _choose_extract_dest(self, current: str) -> str | None:
         from PySide6.QtWidgets import QFileDialog
 
-        dest = QFileDialog.getExistingDirectory(self, tr("extract.choose_dest"))
-        if not dest:
+        chosen = QFileDialog.getExistingDirectory(self, tr("extract.choose_dest"), current)
+        return chosen or None
+
+    def _close_extract_sheet(self) -> None:
+        sheet = self._extract_sheet
+        self._extract_sheet = None
+        if sheet is not None:
+            sheet.hide()
+            sheet.deleteLater()
+
+    def _place_extract_sheet(self) -> None:
+        if self._extract_sheet is not None:
+            self._extract_sheet.place()
+
+    def _start_extract(self, files: list, dest: str, reveal: bool) -> None:
+        self._close_extract_sheet()
+        if self._backend is None or self._extracting:
             return
+        self._settings.set("extract/last_dest", dest)
+        self._settings.set("extract/reveal", reveal)
         self._extract_dest = dest
+        self._extract_reveal = reveal
         self._extracting = True  # a save waits for this (it replaces the file)
         self._extract_action.setEnabled(False)
         self._extract_all_action.setEnabled(False)
-        self._progress_label.setText(tr("extract.busy"))
-        self._progress_bar.setRange(0, 0)  # busy until the first bytes land
-        for widget in (self._progress_label, self._progress_bar, self._cancel_extract_button):
-            widget.show()
-        # The extraction window: current file (its path in the archive) and a
-        # live progress bar. Not modal; "Op de achtergrond" hides it and the
-        # status bar keeps showing progress ("Details" brings it back).
-        files = [e for e in entries if not e.is_dir]
+        self._update_extract_button()
+        self._ring_timer.stop()
+        self._extract_ring.set_value(None)  # busy until the first bytes land
+        self._extract_ring.setToolTip(tr("extract.ring_busy"))
+        self._extract_ring.show()
+        self._set_status(tr("extract.busy"))
+        # The details (current file, numbers, speed, time left, Cancel): the
+        # extraction window, opened from the ring.
         dialog = ExtractProgressDialog(
             self,
             self._archive_label or tr("crumb.archive_fallback"),
@@ -220,39 +273,72 @@ class ExtractMixin:
         )
         dialog.cancel_requested.connect(self._extract_worker.cancel)
         self._extract_dialog = dialog
-        dialog.show()
         self._extract_worker.start(self._backend, files, dest)
 
+    def _on_extract_ring(self) -> None:
+        """While extracting: the details. When done: the files."""
+        if self._extracting or self._extract_dialog is None:
+            self._show_extract_dialog()
+            return
+        from pathlib import Path
+
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(self._extract_dest))))
+        self._extract_ring.hide()
+
     def _show_extract_dialog(self) -> None:
-        if self._extract_dialog is not None:
-            self._extract_dialog.show()
-            self._extract_dialog.raise_()
+        dialog = self._extract_dialog
+        if dialog is None:
+            return
+        dialog.show()
+        dialog.raise_()
+        # Under the ring, at the window's right edge.
+        ring = self._extract_ring
+        anchor = ring.mapToGlobal(ring.rect().bottomRight())
+        dialog.adjustSize()
+        dialog.move(anchor.x() - dialog.width() + 8, anchor.y() + 6)
 
     def _on_extract_progress(self, done: int, total: int, name: str, files: int = 0) -> None:
         if total > 0:
-            if self._progress_bar.maximum() != 1000:
-                self._progress_bar.setRange(0, 1000)
-            self._progress_bar.setValue(int(done / total * 1000))
-            percent = done * 100 // total
-            self._progress_label.setText(
-                tr("extract.busy_percent", percent=percent, name=name.rsplit("/", 1)[-1])
+            self._extract_ring.set_value(done / total)
+            self._extract_ring.setToolTip(
+                tr(
+                    "extract.busy_percent",
+                    percent=done * 100 // total,
+                    name=name.rsplit("/", 1)[-1],
+                )
             )
         if self._extract_dialog is not None:
             self._extract_dialog.update_progress(done, total, name, files)
 
     def _on_extract_finished(self, result: object) -> None:
         self._extracting = False
-        for widget in (self._progress_label, self._progress_bar, self._cancel_extract_button):
-            widget.hide()
         self._extract_action.setEnabled(self._backend is not None)
         self._extract_all_action.setEnabled(self._backend is not None)
+        self._update_extract_button()
 
         extracted = getattr(result, "extracted", 0)
         failed = getattr(result, "failed", [])
         cancelled = getattr(result, "cancelled", False)
+        # Needs attention (cancelled or failures): the window with the summary.
+        # All went well: the ring turns into a check (a click shows the files).
+        attention = bool(cancelled or failed)
         if self._extract_dialog is not None:
-            # The window turns into the summary (with any failures listed).
-            self._extract_dialog.show_result(extracted, failed, cancelled)
+            self._extract_dialog.show_result(extracted, failed, cancelled, show=attention)
+            if attention:
+                self._show_extract_dialog()
+        if attention:
+            self._extract_ring.hide()
+        else:
+            from archy.ui.main_window.extract_sheet import reveal_label
+
+            self._extract_ring.set_done()
+            self._extract_ring.setToolTip(tr("extract.ring_done", action=reveal_label()))
+            self._ring_timer.start(10_000)
+            if self._extract_reveal and extracted:
+                self._on_extract_ring()
         if cancelled:
             self._set_status(tr("extract.status_cancelled", count=extracted))
         elif failed:
