@@ -56,6 +56,11 @@ next release.
   Extract keep only their icon, the views become one menu, and the path keeps
   at least the folder you are in. The window can be made much narrower.
 - Menus no longer show icons (only some entries had one).
+- The preview is one column: the file, its name with a line of details,
+  "All details" (what the info button showed, now unfolded in place and
+  remembered) and the buttons Extract and Full screen. The bars above and under
+  the preview are gone, and with nothing selected it shows the folder you are
+  in. The status bar under the list is lower.
 - The thumbnails of text and code files follow the light or dark appearance.
 - A long path folds up when it does not fit: the folders between the archive
   and the current one become "…", still clickable, with the name when you

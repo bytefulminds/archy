@@ -17,10 +17,8 @@ def open_filter() -> str:
     return tr("open.filter", patterns=_OPEN_PATTERNS)
 
 
-# The three bars along the bottom of the window (sidebar summary, file-panel
-# status strip, preview footer) share one height, so their top edges form one
-# straight line across the window.
-FOOTER_HEIGHT = 56
+# The status bar under the file list.
+FOOTER_HEIGHT = 32
 
 # Do not auto-read non-text entries larger than this into memory for preview.
 _PREVIEW_SIZE_LIMIT = 64 * 1024 * 1024

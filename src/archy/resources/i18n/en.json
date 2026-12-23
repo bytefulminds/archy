@@ -491,6 +491,8 @@
     "start.open": "Choose an archive...",
     "start.hint": "or press {shortcut}",
     "action.slideshow": "Slideshow",
-    "toolbar.views": "View"
+    "toolbar.views": "View",
+    "preview.all_details": "All details",
+    "preview.extract": "Extract..."
   }
 }

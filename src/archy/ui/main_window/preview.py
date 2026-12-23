@@ -14,11 +14,12 @@ from PySide6.QtCore import (
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -56,9 +57,13 @@ from archy.ui.main_window.constants import (
     _TEXT_PREVIEW_BYTES,
     _VIDEO_COPIES,
     _VIDEO_COPIES_BUFFERED,
-    FOOTER_HEIGHT,
     category_label,
 )
+from archy.ui.widgets import IconLabel
+
+# Where the value goes in an "info.*" text ("Size: {value}"), to split it into
+# the label and the value of an All details row.
+_SPLIT = "\x00"
 
 # Stylesheets and images a page refers to, read from the archive.
 _RESOURCE_MAX_BYTES = 8 * 1024 * 1024
@@ -72,93 +77,184 @@ class PreviewMixin:
 
     # ------------------------------------------------------------- preview
     def _build_preview_panel(self) -> QWidget:
+        """One column, top to bottom: the preview, the name with one line of
+        what it is (pixels, pages, length), "All details", and the actions."""
         panel = QFrame()
         panel.setObjectName("previewPanel")
-        panel.setMinimumWidth(420)
+        panel.setMinimumWidth(360)
         col = QVBoxLayout(panel)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(0)
+        col.setContentsMargins(12, 12, 12, 12)
+        col.setSpacing(12)
 
-        head = QFrame()
-        head.setObjectName("previewHeader")
-        hl = QHBoxLayout(head)
-        hl.setContentsMargins(13, 0, 10, 0)
-        hl.setSpacing(10)
+        self._preview_container = QWidget()
+        self._preview_container.setObjectName("imageStage")
+        self._preview_layout = QVBoxLayout(self._preview_container)
+        self._preview_layout.setContentsMargins(0, 0, 0, 0)
+        self._build_stage_overlay(self._preview_container)
+        self._preview_container.installEventFilter(self)
+        col.addWidget(self._preview_container, stretch=1)
+
+        # The name, and previous / next for files without side arrows
+        # (documents); the arrow keys and the image's own arrows do the same.
+        name_row = QHBoxLayout()
+        name_row.setContentsMargins(0, 0, 0, 0)
+        name_row.setSpacing(4)
         titles = QVBoxLayout()
         titles.setContentsMargins(0, 0, 0, 0)
         titles.setSpacing(2)
-        titles.addStretch(1)  # the name (and details) centred in the header
         self._preview_title = ElidedLabel(tr("preview.none_selected"), Qt.TextElideMode.ElideMiddle)
         self._preview_title.setObjectName("previewTitle")
         self._preview_sub = ElidedLabel("")
         self._preview_sub.setObjectName("previewSub")
+        for label in (self._preview_title, self._preview_sub):
+            label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         titles.addWidget(self._preview_title)
         titles.addWidget(self._preview_sub)
-        titles.addStretch(1)
-        hl.addLayout(titles, stretch=1)
-
-        self._info_button = self._preview_action(
-            "info", tr("preview.file_info"), self._show_file_info
-        )
-        self._rotate_button = self._preview_action(
-            "rotate_right", tr("preview.rotate"), self._rotate_preview
-        )
+        name_row.addLayout(titles, stretch=1)
         self._prev_button = self._preview_action(
             "chevron_left", tr("preview.previous"), lambda: self._navigate_media(-1)
         )
         self._next_button = self._preview_action(
             "chevron_right", tr("preview.next"), lambda: self._navigate_media(1)
         )
-        hl.addWidget(self._info_button)
-        hl.addWidget(self._rotate_button)
-        hl.addWidget(self._prev_button)
-        hl.addWidget(self._next_button)
-        col.addWidget(head)
+        name_row.addWidget(self._prev_button, alignment=Qt.AlignmentFlag.AlignTop)
+        name_row.addWidget(self._next_button, alignment=Qt.AlignmentFlag.AlignTop)
+        col.addLayout(name_row)
 
-        self._preview_container = QWidget()
-        self._preview_container.setObjectName("imageStage")
-        self._preview_layout = QVBoxLayout(self._preview_container)
-        self._preview_layout.setContentsMargins(14, 14, 14, 6)
-        self._build_stage_overlay(self._preview_container)
-        self._preview_container.installEventFilter(self)
-        col.addWidget(self._preview_container, stretch=1)
+        # All details: what the file info used to show in a dialog, folded
+        # away until asked for (remembered).
+        self._info_button = QToolButton()
+        self._info_button.setObjectName("detailsToggle")
+        self._info_button.setCheckable(True)
+        self._info_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self._info_button.setText(tr("preview.all_details"))
+        self._info_button.setIconSize(QSize(14, 14))
+        self._info_button.toggled.connect(self._on_details_toggled)
+        self._info_button.setEnabled(False)
+        col.addWidget(self._info_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        self._details_box = QFrame()
+        self._details_box.setObjectName("detailsBox")
+        self._details_grid = QGridLayout(self._details_box)
+        self._details_grid.setContentsMargins(18, 0, 0, 0)
+        self._details_grid.setHorizontalSpacing(12)
+        self._details_grid.setVerticalSpacing(4)
+        self._details_grid.setColumnStretch(1, 1)
+        self._details_box.hide()
+        col.addWidget(self._details_box)
 
-        footer = QFrame()
-        footer.setObjectName("previewFooter")
-        footer.setFixedHeight(FOOTER_HEIGHT)
-        fl = QHBoxLayout(footer)
-        fl.setContentsMargins(14, 10, 14, 10)
-        fl.setSpacing(12)
-        meta = QVBoxLayout()
-        meta.setContentsMargins(0, 0, 0, 0)
-        meta.setSpacing(2)
-        self._footer_kind = QLabel("—")
-        self._footer_kind.setObjectName("footerKind")
-        self._footer_meta = QLabel("")
-        self._footer_meta.setObjectName("footerMeta")
-        meta.addWidget(self._footer_kind)
-        meta.addWidget(self._footer_meta)
-        fl.addLayout(meta, stretch=1)
-
-        self._extract_menu_button = QPushButton(tr("preview.extract_menu"))
-        self._extract_menu_button.setIcon(theme.symbol_icon("unarchive", 18, theme.TEXT_PRIMARY))
-        self._extract_menu = QMenu(self)
-        self._extract_menu.addAction(tr("preview.extract_selection"), self.extract_selected)
-        self._extract_menu.addAction(tr("preview.extract_all"), self.extract_all)
-        self._extract_menu_button.setMenu(self._extract_menu)
+        # The actions for the shown file (the toolbar's Extract acts on the
+        # selection or the whole archive).
+        actions = QHBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(8)
+        self._extract_menu_button = QPushButton(tr("preview.extract"))
+        self._extract_menu_button.setIcon(theme.symbol_icon("download", 16, theme.TEXT_PRIMARY))
+        self._extract_menu_button.clicked.connect(self.extract_selected)
         self._extract_menu_button.setEnabled(False)
-
         self._fullscreen_button = QPushButton(tr("preview.fullscreen"))
-        self._fullscreen_button.setObjectName("primaryAction")
-        self._fullscreen_button.setIcon(theme.symbol_icon("fullscreen", 18, theme.ACCENT_ON))
+        self._fullscreen_button.setIcon(theme.symbol_icon("fullscreen", 16, theme.TEXT_PRIMARY))
         self._fullscreen_button.clicked.connect(self.toggle_fullscreen)
         self._fullscreen_button.setEnabled(False)
-        fl.addWidget(self._extract_menu_button)
-        fl.addWidget(self._fullscreen_button)
-        col.addWidget(footer)
+        actions.addWidget(self._extract_menu_button)
+        actions.addWidget(self._fullscreen_button)
+        actions.addStretch(1)
+        self._preview_actions = QWidget()
+        self._preview_actions.setLayout(actions)
+        col.addWidget(self._preview_actions)
 
+        self._details = []
+        self._details_node: TreeNode | None = None
+        self._set_details_open(self._settings.details_open)
         self._show_placeholder(tr("preview.select_file"))
         return panel
+
+    # ------------------------------------------------------- All details
+    def _set_details_open(self, on: bool) -> None:
+        self._info_button.blockSignals(True)
+        self._info_button.setChecked(on)
+        self._info_button.blockSignals(False)
+        self._info_button.setIcon(
+            theme.symbol_icon("chevron_down" if on else "chevron_right", 14, theme.TEXT_SECONDARY)
+        )
+        self._details_box.setVisible(on and self._info_button.isEnabled())
+
+    def _on_details_toggled(self, on: bool) -> None:
+        self._set_details_open(on)
+        self._settings.set("preview/details_open", on)
+        if on:
+            self._fill_details()
+
+    def _show_file_info(self) -> None:
+        """The file's details (the former info dialog): open All details."""
+        if self._info_button.isEnabled():
+            self._on_details_toggled(True)
+
+    def _fact_rows(self, node: TreeNode) -> list[tuple[str, str]]:
+        rows = [(tr("info.type", value=_SPLIT), category_label(category_of(node)))]
+        rows.append((tr("info.size", value=_SPLIT), format_size(node.size)))
+        compressed = node.entry.compressed_size if node.entry is not None else None
+        if compressed is not None:
+            rows.append((tr("info.compressed", value=_SPLIT), format_size(compressed)))
+            rows.append((tr("info.ratio", value=_SPLIT), format_ratio(node.size, compressed)))
+        if node.modified is not None:
+            rows.append((tr("info.modified", value=_SPLIT), format_modified(node.modified)))
+        rows.extend((tr(key, value=_SPLIT), value) for key, value in self._details)
+        rows.append((tr("info.path", value=_SPLIT), node.path))
+        facts = []
+        for template, value in rows:
+            # "Size: {value}" gives the label "Size" and the value as written
+            # ("Path: /{value}" keeps its "/").
+            head, _, tail = template.partition(_SPLIT)
+            label = head.rstrip(" :/")
+            facts.append((label, head[len(label) :].lstrip(": ") + value + tail))
+        return facts
+
+    def _fill_details(self) -> None:
+        grid = self._details_grid
+        while grid.count():
+            item = grid.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        node = self._details_node
+        if node is None or node.is_dir:
+            return
+        for row, (label, value) in enumerate(self._fact_rows(node)):
+            key = QLabel(label)
+            key.setObjectName("detailsKey")
+            val = QLabel(value)
+            val.setObjectName("detailsValue")
+            val.setWordWrap(True)
+            val.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            grid.addWidget(key, row, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(val, row, 1)
+
+    def _set_details_node(self, node: TreeNode | None) -> None:
+        """The file All details is about (None: nothing to detail)."""
+        self._details_node = node if node is not None and not node.is_dir else None
+        self._info_button.setEnabled(self._details_node is not None)
+        self._info_button.setVisible(self._details_node is not None)
+        self._details_box.setVisible(
+            self._details_node is not None and self._info_button.isChecked()
+        )
+        if self._details_box.isVisibleTo(self._details_box.parentWidget()):
+            self._fill_details()
+
+    # --------------------------------------------------- folder summary
+    def _show_folder_summary(self, node: TreeNode | None = None) -> None:
+        """Nothing selected (or a folder selected): what that folder holds,
+        with its icon in the preview's place."""
+        folder = node if node is not None else (self._nav[-1] if self._nav else None)
+        if folder is None:
+            self._show_placeholder(tr("preview.select_file"))
+            return
+        root = bool(self._nav) and folder is self._nav[0]
+        name = (self._archive_label or folder.name) if root else folder.name
+        total = sum(child.size for child in folder.children.values() if not child.is_dir)
+        items = tr("count.items", count=len(folder.children))
+        sub = f"{items} · {format_size(total)}"
+        hint = tr("preview.folder_hint") if node is not None else tr("preview.select_file")
+        self._show_placeholder(hint, icon="archive" if root else "folder")
+        self._set_preview_title(name, sub)
 
     # ------------------------------------------------ on-image stage overlay
     def _build_stage_overlay(self, stage: QWidget) -> None:
@@ -322,9 +418,9 @@ class PreviewMixin:
         # media (images, PDF) is shown edge to edge.
         self._clear_preview_widget()
         if full_bleed:
-            self._preview_layout.setContentsMargins(14, 14, 14, 6)
+            self._preview_layout.setContentsMargins(0, 0, 0, 0)
         else:
-            self._preview_layout.setContentsMargins(10, 10, 10, 10)
+            self._preview_layout.setContentsMargins(8, 8, 8, 8)
         self._preview_layout.addWidget(widget)
         self._bind_stage_overlay(widget)
         # A video preview takes keyboard focus so Space (play/pause) and the
@@ -348,6 +444,8 @@ class PreviewMixin:
             if source.items:
                 self._preview_sub.setText(file_details.subtitle(source.items))
                 self._preview_sub.setVisible(True)
+            if self._details_box.isVisibleTo(self._details_box.parentWidget()):
+                self._fill_details()
 
         source.changed.connect(show)
         QTimer.singleShot(0, show)  # after the widget is placed
@@ -357,25 +455,37 @@ class PreviewMixin:
         keep the zoom readout in sync with the viewer."""
         view = getattr(widget, "_zx_image_view", None)
         has_image = view is not None
-        self._rotate_button.setEnabled(has_image)
         if has_image:
             view.set_fill_mode(self._settings.preview_fill)
             view.scale_changed.connect(self._on_preview_scale_changed)
             self._on_preview_scale_changed(view.zoom_percent())
         self._show_stage_overlay(has_image)
 
-    def _show_placeholder(self, text: str) -> None:
+    def _show_placeholder(self, text: str, *, icon: str | None = None) -> None:
         if self._preview_frozen:
             return  # the list is updated under a preview that stays (frame grab)
         self._clear_editor()
         self._set_fullscreenable(False)
         self._set_nav_enabled(False)
         self._set_preview_title(tr("preview.none_selected"), "")
-        self._set_footer(None)
+        self._set_details_node(None)
+        self._preview_actions.hide()
+        holder = QWidget()
+        box = QVBoxLayout(holder)
+        box.setContentsMargins(24, 24, 24, 24)
+        box.setSpacing(12)
+        box.addStretch(1)
+        if icon is not None:
+            box.addWidget(
+                IconLabel(icon, 72, theme.ACCENT_TEXT), alignment=Qt.AlignmentFlag.AlignHCenter
+            )
         label = QLabel(text)
+        label.setObjectName("previewHint")
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         label.setWordWrap(True)
-        self._set_preview_widget(label)
+        box.addWidget(label)
+        box.addStretch(1)
+        self._set_preview_widget(holder)
         self._temp.clear_preview()
 
     def _show_loading(self, name: str) -> None:
@@ -404,15 +514,19 @@ class PreviewMixin:
         self._preview_sub.setVisible(bool(sub))
         self._details = []
 
-    def _set_footer(self, node: TreeNode | None) -> None:
-        if node is None or node.is_dir:
-            self._footer_kind.setText("—")
-            self._footer_meta.setText("")
-            return
+    def _show_file_header(self, node: TreeNode, count: int = 1) -> None:
+        """The name, a first line (the kind and size, until the preview knows
+        more), All details and the actions for the shown file."""
         cat = category_of(node)
-        self._footer_kind.setText(category_label(cat))
-        ext = node.name.rsplit(".", 1)[-1].upper() if "." in node.name else tr("kind.other")
-        self._footer_meta.setText(f"{ext} · {format_size(node.size)}")
+        sub = f"{category_label(cat)} · {format_size(node.size)}"
+        if node.modified is not None:
+            sub += f" · {format_modified(node.modified)}"
+        self._set_preview_title(node.name, sub)
+        self._set_details_node(node)
+        self._extract_menu_button.setText(
+            tr("preview.extract") if count <= 1 else tr("toolbar.extract_n", count=count)
+        )
+        self._preview_actions.show()
 
     def _media_size_limit(self, kind: PreviewKind, node: TreeNode | None = None) -> int:
         # Video plays from a memory buffer, so large clips play when there is
@@ -443,8 +557,9 @@ class PreviewMixin:
         """Enable the prev/next arrows above the preview. Used for every
         previewable file (documents included, since they have no side chevrons);
         at the ends of the folder a click simply does nothing."""
-        self._prev_button.setEnabled(flag)
-        self._next_button.setEnabled(flag)
+        for button in (self._prev_button, self._next_button):
+            button.setEnabled(flag)
+            button.setVisible(flag)  # no arrows next to a folder's name
 
     def toggle_fullscreen(self) -> None:
         if self._fs_window is not None:

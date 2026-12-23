@@ -52,6 +52,7 @@ _DEFAULTS = {
     "view/sort_column": 0,
     "view/sort_descending": False,
     "preview/fill": "contain",  # "contain" (whole image) | "cover" (fill, crop)
+    "preview/details_open": False,  # "All details" under the preview, unfolded
     "window/remember": True,
     # Recently opened archives (their paths only), for the sidebar; off in
     # Settings forgets them.
@@ -165,6 +166,10 @@ class Settings:
     @property
     def compact_density(self) -> bool:
         return self._get_bool("view/compact_density")
+
+    @property
+    def details_open(self) -> bool:
+        return self._get_bool("preview/details_open")
 
     @property
     def preview_fill(self) -> str:

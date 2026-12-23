@@ -491,6 +491,8 @@
     "start.open": "Archief kiezen...",
     "start.hint": "of druk op {shortcut}",
     "action.slideshow": "Diashow",
-    "toolbar.views": "Weergave"
+    "toolbar.views": "Weergave",
+    "preview.all_details": "Alle gegevens",
+    "preview.extract": "Uitpakken..."
   }
 }

@@ -7,7 +7,7 @@ from PySide6.QtCore import (
 
 from archy.core.tree import TreeNode
 from archy.i18n import tr
-from archy.services.formatting import format_modified, format_size
+from archy.services.formatting import format_size
 
 
 class SelectionMixin:
@@ -51,7 +51,6 @@ class SelectionMixin:
             node = self._node_at(current) if current.isValid() else None
             if node is not None:
                 self._status_selection.setText(tr("status.selected_one", name=node.name))
-                self._info_button.setEnabled(not node.is_dir)
             return
         self._req_id += 1  # cancel any in-flight preview read
         self._update_edit_actions()
@@ -80,22 +79,10 @@ class SelectionMixin:
         if node is None:
             return
         if node.is_dir:
-            self._info_button.setEnabled(False)
-            self._set_preview_title(node.name, tr("count.items", count=len(node.children)))
-            self._set_footer(node)
             self._set_status(tr("status.folder_hint", name=node.name))
-            self._show_placeholder(tr("preview.folder_hint"))
+            self._show_folder_summary(node)
         else:
-            self._info_button.setEnabled(True)
-            # Type and size are in the footer; until the preview knows more
-            # (pixels, pages, length), the line under the name shows the date.
-            sub = (
-                tr("details.modified", value=format_modified(node.modified))
-                if node.modified is not None
-                else ""
-            )
-            self._set_preview_title(node.name, sub)
-            self._set_footer(node)
+            self._show_file_header(node, len(rows))
             self._set_status(f"{node.path} - {format_size(node.size)}")
             if not multi:
                 self._status_selection.setText(tr("status.selected_one", name=node.name))
@@ -104,8 +91,7 @@ class SelectionMixin:
     def _show_nothing_selected(self) -> None:
         self._status_selection.setText(tr("status.no_selection"))
         self._set_status(tr("status.ready"))
-        self._info_button.setEnabled(False)
-        self._show_placeholder(tr("preview.select_file"))
+        self._show_folder_summary()
 
     def _on_double_clicked(self, proxy_index: QModelIndex) -> None:
         node = self._node_at(proxy_index)

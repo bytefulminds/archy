@@ -539,7 +539,8 @@ inherits from. This keeps each area easy to find and read without a
 - `file_panel.py` (`FilePanelMixin`) - the file list (table / compact / grid)
   and the bottom status strip (locate button, counts, the thumbnail size
   slider that picks between the two grid views).
-- `preview.py` (`PreviewMixin`) - the preview pane: media chrome, loading
+- `preview.py` (`PreviewMixin`) - the preview pane, one column (the preview, the name
+  with a details line, "All details" and the actions): media chrome, loading
   states, displaying each file kind, and the full-screen slideshow (a timer
   that steps to the next photo, wrapping; Space in `FullscreenWindow` toggles
   it). A small text file in a writable, unlocked archive opens in an editor

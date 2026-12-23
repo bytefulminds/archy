@@ -74,7 +74,7 @@ class SidebarMixin:
         name_line = QHBoxLayout()
         name_line.setContentsMargins(0, 0, 0, 0)
         name_line.setSpacing(6)
-        self._archive_name_label = ElidedLabel("")
+        self._archive_name_label = ElidedLabel("", Qt.TextElideMode.ElideMiddle)
         self._archive_name_label.setObjectName("archiveName")
         # Unsaved changes (Save is in the toolbar; the path says "Edited").
         self._dirty_dot = QLabel("\u25cf")
@@ -254,7 +254,7 @@ class SidebarMixin:
         lay.setContentsMargins(8, 0, 8, 0)
         lay.setSpacing(8)
         icon = IconLabel("archive", 18, theme.TEXT_SECONDARY)
-        name = ElidedLabel(path.name)
+        name = ElidedLabel(path.name, Qt.TextElideMode.ElideMiddle)
         name.setObjectName("folderLabel")
         name.setToolTip("")
         for child in (icon, name):

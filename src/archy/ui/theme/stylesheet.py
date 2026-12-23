@@ -293,24 +293,26 @@ _TEMPLATE = """
         background: {INSPECTOR};
         border-bottom-right-radius: {_MAIN_RADIUS}px;
     }}
-    QFrame#previewHeader {{
-        background: {INSPECTOR};
-        border-bottom: 1px solid {SEP};
-        min-height: 52px;
-        max-height: 52px;
-    }}
     QLabel#previewTitle {{ font-size: 15px; font-weight: 600; }}
     QLabel#previewSub {{ color: {TEXT_SECONDARY}; font-size: 12px; }}
+    QLabel#previewHint {{ color: {TEXT_SECONDARY}; font-size: 13px; }}
     QToolButton#previewAction {{
         background: transparent;
         border: none;
         border-radius: {_R}px;
         color: {TEXT_SECONDARY};
-        min-width: 28px; max-width: 28px; min-height: 28px; max-height: 28px;
+        min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px;
         padding: 0;
     }}
     QToolButton#previewAction:hover {{ background: {HOVER}; color: {TEXT_PRIMARY}; }}
     QToolButton#previewAction:disabled {{ color: {TEXT_DISABLED}; }}
+    QToolButton#detailsToggle {{
+        background: transparent; border: none; padding: 2px 4px 2px 0;
+        color: {TEXT_SECONDARY}; font-size: 12px; font-weight: 600;
+    }}
+    QToolButton#detailsToggle:hover {{ color: {TEXT_PRIMARY}; background: transparent; }}
+    QLabel#detailsKey {{ color: {TEXT_SECONDARY}; font-size: 12px; }}
+    QLabel#detailsValue {{ color: {TEXT_PRIMARY}; font-size: 12px; }}
     QWidget#imageStage {{ background: {MEDIA_BG}; border-radius: 8px; }}
     QGraphicsView#imageViewer {{ background: transparent; border: none; }}
     /* on-image floating controls: always dark glass, over any picture */
@@ -362,14 +364,6 @@ _TEMPLATE = """
         width: 12px; height: 12px; margin: -4px 0; border-radius: 6px;
         background: #FFFFFF; border: none;
     }}
-
-    QFrame#previewFooter {{
-        background: {INSPECTOR};
-        border-top: 1px solid {SEP};
-        border-bottom-right-radius: {_MAIN_RADIUS}px;
-    }}
-    QLabel#footerKind {{ font-size: 12px; font-weight: 600; }}
-    QLabel#footerMeta {{ color: {TEXT_SECONDARY}; font-size: 11px; }}
 
     /* ---- file-panel status strip ---- */
     QFrame#panelStatus {{

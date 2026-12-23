@@ -2304,3 +2304,36 @@ def test_a_narrow_window_folds_the_toolbar(tmp_path) -> None:  # noqa: ANN001
     assert window._search_box.isVisible()
     assert window._crumb_root[0].text()  # the archive's name, shortened, stays
     window.close()
+
+
+def test_all_details_unfold_under_the_preview(tmp_path) -> None:  # noqa: ANN001
+    import zipfile
+
+    from archy.ui.main_window import MainWindow
+
+    archive = tmp_path / "Details.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("notes/readme.txt", "one\ntwo\n")
+    app = _app()
+    window = MainWindow()
+    window.resize(1400, 800)
+    window.show()
+    _open(window, archive)
+    assert not window._info_button.isVisible()  # nothing selected: the folder
+    assert window._preview_title.full_text() == "Details.zip"
+    window._enter_folder(window._nav[-1].children["notes"])
+    window._select_path("notes/readme.txt")
+    for _ in range(5):
+        app.processEvents()
+    assert window._info_button.isVisible()
+    window._info_button.setChecked(True)
+    app.processEvents()
+    labels = [
+        window._details_grid.itemAtPosition(row, 0).widget().text()
+        for row in range(window._details_grid.rowCount())
+        if window._details_grid.itemAtPosition(row, 0) is not None
+    ]
+    assert "Size" in labels and "Path" in labels
+    assert window._settings.details_open
+    window._info_button.setChecked(False)
+    window.close()

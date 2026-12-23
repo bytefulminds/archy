@@ -111,12 +111,15 @@ browses instantly.
 Select a file to preview it. Everything is read into memory and shown from
 there; nothing is unpacked to your disk.
 
-Under the file name you see what is useful to know about that file: for a
-photo its size in pixels, the camera, lens settings and when it was taken; for
-a video its length, resolution and frame rate; for a PDF the number of pages,
-title and author; for a text file the number of lines and the encoding. The
-type and size are at the bottom of the pane. The info button (ⓘ) lists all of
-it, including the lens.
+The preview is a column: the file itself, under it the name with what is
+useful to know about it (for a photo its size in pixels, the camera, lens
+settings and when it was taken; for a video its length, resolution and frame
+rate; for a PDF the number of pages, title and author; for a text file the
+number of lines and the encoding), then **All details** (click to unfold: the
+type, size, compression, date, path and everything above, including the lens;
+Archy remembers whether it is open) and the buttons *Extract...* and *Full
+screen*. With nothing selected it shows the folder you are in, with the number
+of items and their size.
 
 **Photos and images.** JPEG, PNG, WebP, HEIC (iPhone photos), AVIF, TIFF, GIF,
 BMP, ICO and SVG. Photos are always shown upright, following the camera's
