@@ -497,6 +497,7 @@
     "quicklook.open": "Quick Look",
     "quicklook.tip": "Show the file large (Space)",
     "quicklook.close": "Close (Esc)",
-    "quicklook.menu": "Quick Look\tSpace"
+    "quicklook.menu": "Quick Look\tSpace",
+    "quicklook.shown": "Shown in Quick Look"
   }
 }

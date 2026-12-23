@@ -585,8 +585,10 @@ inherits from. This keeps each area easy to find and read without a
 - `extract.py` (`ExtractMixin`) - extraction and prefetch progress.
 - `apply_settings.py` (`SettingsMixin`) - opening the settings screen and
   applying changes live.
-- `quick_look.py` (`QuickLookMixin`) - Quick Look: the shown preview widget moves into a
-  card over the window and back (like full screen); Space in the list opens it
+- `quick_look.py` (`QuickLookMixin`) - Quick Look: a card over the window; the preview is
+  made again inside it (`_set_preview_widget` sends it there while it is open)
+  and again in the column when it closes: a video or web page does not survive
+  being moved to another parent on macOS. Space in the list opens it
   (play/pause for video and music), an application key filter is installed only
   while it is open.
 - `updates.py` (`UpdatesMixin`) - the new-version notice (see

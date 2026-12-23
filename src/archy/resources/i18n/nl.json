@@ -497,6 +497,7 @@
     "quicklook.open": "Snelle weergave",
     "quicklook.tip": "Het bestand groot tonen (spatiebalk)",
     "quicklook.close": "Sluiten (Esc)",
-    "quicklook.menu": "Snelle weergave\tSpatie"
+    "quicklook.menu": "Snelle weergave\tSpatie",
+    "quicklook.shown": "Getoond in snelle weergave"
   }
 }

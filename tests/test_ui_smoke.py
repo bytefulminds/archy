@@ -2372,10 +2372,11 @@ def test_space_opens_quick_look_and_the_arrows_step(tmp_path) -> None:  # noqa: 
     look = window._ql
     assert look is not None and look.isVisible()
     assert look.title.full_text() == "a.png"
-    assert window._preview_layout.count() == 0  # the preview moved into it
+    assert hasattr(look.content, "_zx_image_view")  # made again, large
+    assert not hasattr(window._shown_preview(), "_zx_image_view")  # the column: a note
     press(look, Qt.Key.Key_Right)
     assert look.title.full_text() == "b.png"
     press(look, Qt.Key.Key_Space)
     assert window._ql is None
-    assert window._preview_layout.count() == 1  # back in the column
+    assert hasattr(window._shown_preview(), "_zx_image_view")  # back in the column
     window.close()

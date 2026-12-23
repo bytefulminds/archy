@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QPlainTextEdit,
     QTextEdit,
@@ -114,6 +115,17 @@ class QuickLook(QWidget):
         if widget is not None:
             self._body_layout.removeWidget(widget)
         return widget
+
+    def release(self) -> None:
+        """Let go of the preview shown (a video stops) before closing."""
+        widget = self.take_content()
+        if widget is None:
+            return
+        cleanup = getattr(widget, "_zx_cleanup", None)
+        if callable(cleanup):
+            with contextlib.suppress(Exception):  # cleanup is best-effort
+                cleanup()
+        widget.deleteLater()
 
     def set_titles(self, title: str, sub: str) -> None:
         self.title.setText(title)
@@ -264,13 +276,14 @@ class QuickLookMixin:
             self.open_quick_look()
 
     def open_quick_look(self) -> None:
+        """Show the current file large. The preview is made again inside Quick
+        Look (and again in the column when it closes) rather than moved: a
+        video or a web page does not survive being moved to another parent
+        on macOS (the video vanished, a page crashed)."""
         if self._ql is not None or not self._quick_look_possible():
             return
-        widget = self._shown_preview()
-        if widget is None:
-            return
-        self._preview_layout.removeWidget(widget)
-        self._show_stage_overlay(False)
+        node = self._node_at(self._selection.currentIndex())
+        self._stage_editor()  # typing in the column is kept as an unsaved change
         look = QuickLook(
             self.centralWidget(),
             self.close_quick_look,
@@ -280,22 +293,36 @@ class QuickLookMixin:
         )
         self._ql = look
         QApplication.instance().installEventFilter(self._ql_keys)
-        look.set_content(widget)
         look.set_titles(self._preview_title.full_text(), self._preview_sub.full_text())
         look.open_look()
+        # The column lets go of its preview (a video stops) and says where it is.
+        self._show_stage_overlay(False)
+        self._clear_preview_widget()
+        hint = QLabel(tr("quicklook.shown"))
+        hint.setObjectName("previewHint")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._preview_layout.addWidget(hint)
+        self._req_id += 1
+        self._preview_node(node, self._req_id)  # lands in Quick Look
 
-    def close_quick_look(self) -> None:
+    def close_quick_look(self, *, restore: bool = True) -> None:
         look = self._ql
         if look is None:
             return
+        self._stage_editor()  # typing in Quick Look is kept too
         self._ql = None
         QApplication.instance().removeEventFilter(self._ql_keys)
-        widget = look.take_content()
+        look.release()
         look.hide()
         look.deleteLater()
-        if widget is not None:
-            full_bleed = self._req_kind in (PreviewKind.IMAGE, PreviewKind.PDF)
-            self._set_preview_widget(widget, full_bleed=full_bleed)
+        self._req_id += 1  # a preview still loading for Quick Look stops
+        if restore:
+            current = self._selection.currentIndex()
+            node = self._node_at(current) if current.isValid() else None
+            if node is not None and not node.is_dir:
+                self._preview_node(node, self._req_id)
+            else:
+                self._show_folder_summary()
         self._current_view().setFocus()
 
     def _quick_look_full_screen(self) -> None:
