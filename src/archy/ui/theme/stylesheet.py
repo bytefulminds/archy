@@ -653,14 +653,16 @@ def stylesheet() -> str:
     tokens = dict(vars(palette))  # all palette module globals, read live
     tokens["_R"] = 4 if sys.platform == "win32" else 6
     tokens["_R2"] = 6 if sys.platform == "win32" else 8
-    # A real macOS window: the system rounds and outlines it. Windows and
-    # Linux draw a frameless window with its own rounded edge.
+    # A real macOS window: the system rounds and outlines it, and on Windows
+    # the system rounds the frameless window too (ui/win_frame.py). Linux
+    # draws a frameless window with its own rounded edge.
     mac = sys.platform == "darwin"
-    tokens["_MAIN_RADIUS"] = 0 if mac else palette._WINDOW_RADIUS
+    system_frame = mac or sys.platform == "win32"
+    tokens["_MAIN_RADIUS"] = 0 if system_frame else palette._WINDOW_RADIUS
     # Inside the window's 1px border: the corners of the toolbar, the close
     # button and the preview sit on that border's inner curve.
     tokens["_INNER_RADIUS"] = max(0, tokens["_MAIN_RADIUS"] - 1)
-    tokens["_ROOT_BORDER"] = "none" if mac else f"1px solid {palette.SEP}"
+    tokens["_ROOT_BORDER"] = "none" if system_frame else f"1px solid {palette.SEP}"
     tokens["_FILL_ACCENT_18"] = palette._rgba(palette.ACCENT, 0.18)
     tokens["_FILL_ACCENT_07"] = palette._rgba(palette.ACCENT, 0.07)
     tokens["_FILL_WARNING_14"] = palette._rgba(palette.WARNING, 0.14)

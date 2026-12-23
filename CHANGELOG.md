@@ -90,10 +90,13 @@ next release.
 
 ### Fixed
 
-- Windows and Linux: a maximized window has square corners, so the red close
-  button no longer shows a dark notch in its corner, and the maximize button
-  shows the right icon however the window was maximized (double click, Win+Up,
-  snapping).
+- Windows: after a video had played, the window buttons showed a second, ghost
+  set behind them. Windows now also draws the window's rounded corners, border
+  and shadow itself, as for its own windows (rounded on Windows 11, square on
+  Windows 10).
+- Linux: a maximized window has square corners. On Windows and Linux the
+  maximize button shows the right icon however the window was maximized
+  (double click, Win+Up, snapping).
 - Back and forward with a mouse whose software sends a swipe for its side
   buttons (Logitech Options+ on macOS, for one), and with a three-finger swipe
   on the trackpad.

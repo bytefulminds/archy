@@ -2643,3 +2643,13 @@ def test_maximized_window_has_square_corners_and_the_right_max_icon() -> None:
     assert not window._close_button.property("square")
     assert window._max_button.toolTip() == "Maximize"
     window.close()
+
+
+def test_windows_frame_helper_is_a_no_op_elsewhere() -> None:
+    import sys
+
+    from archy.ui import win_frame
+
+    if sys.platform == "win32":
+        pytest.skip("on Windows it talks to the window manager")
+    assert win_frame.round_and_shadow(1234) is False

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 from PySide6.QtCore import (
     QEvent,
     Qt,
@@ -10,11 +12,13 @@ from PySide6.QtWidgets import (
 )
 
 from archy.i18n import tr
-from archy.ui import mac_titlebar, soft_dialog, theme
+from archy.ui import mac_titlebar, soft_dialog, theme, win_frame
 from archy.ui.main_window.chrome import (
     ResizeGrip as _ResizeGrip,
 )
 from archy.ui.main_window.header import MAC
+
+WINDOWS = sys.platform == "win32"
 
 
 class WindowFrameMixin:
@@ -87,6 +91,9 @@ class WindowFrameMixin:
             mac_titlebar.unify(int(self.winId()))
             # The lights move once the unified bar is laid out: measure after.
             QTimer.singleShot(0, self._fit_traffic_lights)
+        elif WINDOWS:
+            # The system's rounded corners, border and shadow (win_frame.py).
+            win_frame.round_and_shadow(int(self.winId()))
         # The native window exists now (Qt may make a new one, e.g. on macOS
         # when a web page first needs a GPU surface): the mouse's back and
         # forward buttons are filtered there, for the whole window.

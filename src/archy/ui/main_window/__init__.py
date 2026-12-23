@@ -112,10 +112,13 @@ class MainWindow(
             self.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
         else:
             # Windows and Linux: frameless, with the toolbar as the title bar
-            # and its own window buttons. Translucent so the rounded corners
-            # composite over the desktop.
+            # and its own window buttons.
             self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
-            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            if sys.platform != "win32":
+                # Linux: translucent, so Archy's rounded corners composite over
+                # the desktop. Windows: opaque, the system rounds it (see
+                # ui/win_frame.py: a video made the see-through corners black).
+                self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         # The sidebar and the preview: on unless switched off in the toolbar.
         self._sidebar_wanted = True
         self._preview_wanted = True
